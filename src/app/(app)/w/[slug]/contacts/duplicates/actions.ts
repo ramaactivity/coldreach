@@ -260,11 +260,29 @@ export async function mergeContacts(
     // else: leave on secondary; will be effectively orphaned by soft-delete
   }
 
-  // Re-point queue_recipients (no UNIQUE constraint expected)
-  await supabase
-    .from("queue_recipients")
-    .update({ contact_id: primaryId })
-    .eq("contact_id", secondaryId);
+  // Re-point queue_recipients. UNIQUE (queue_id, contact_id): where primary is
+  // already in that queue, secondary's row stays on the soft-deleted secondary
+  // (the runners skip deleted contacts). One bulk UPDATE used to hit the
+  // constraint, fail as a whole with the error dropped, and leave EVERY queue
+  // row on the secondary.
+  const [secQr, priQr] = await Promise.all([
+    supabase.from("queue_recipients").select("id, queue_id").eq("contact_id", secondaryId),
+    supabase.from("queue_recipients").select("queue_id").eq("contact_id", primaryId),
+  ]);
+  if (secQr.error || priQr.error) {
+    return { ok: false, error: (secQr.error ?? priQr.error)!.message };
+  }
+  const primaryQueues = new Set((priQr.data ?? []).map((q) => q.queue_id as string));
+  const moveIds = (secQr.data ?? [])
+    .filter((q) => !primaryQueues.has(q.queue_id as string))
+    .map((q) => q.id as string);
+  if (moveIds.length > 0) {
+    const { error: qrErr } = await supabase
+      .from("queue_recipients")
+      .update({ contact_id: primaryId })
+      .in("id", moveIds);
+    if (qrErr) return { ok: false, error: qrErr.message };
+  }
 
   // Soft-delete secondary
   const { error: delErr } = await supabase

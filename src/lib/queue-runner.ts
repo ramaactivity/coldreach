@@ -380,7 +380,7 @@ export async function runQueue(
       `id, priority, custom_subject, custom_body,
        contact:contacts!inner(
          id, email, first_name, last_name, company, position, status,
-         archived_at, unsubscribe_token, language_pref,
+         archived_at, deleted_at, unsubscribe_token, language_pref,
          total_emails_sent_all_workspaces
        )`,
     )
@@ -571,6 +571,7 @@ export async function runQueue(
             position: string | null;
             status: string;
             archived_at: string | null;
+            deleted_at: string | null;
             unsubscribe_token: string;
             language_pref: string | null;
             total_emails_sent_all_workspaces: number;
@@ -584,6 +585,7 @@ export async function runQueue(
             position: string | null;
             status: string;
             archived_at: string | null;
+            deleted_at: string | null;
             unsubscribe_token: string;
             language_pref: string | null;
             total_emails_sent_all_workspaces: number;
@@ -602,8 +604,10 @@ export async function runQueue(
       continue;
     }
     // Skip if either the email-sending status went non-active OR the user /
-    // bounce-detector has archived the contact since this queue was built.
-    if (contact.status !== "active" || contact.archived_at) {
+    // bounce-detector has archived the contact since this queue was built,
+    // OR it was deleted / merged into another contact (soft delete leaves its
+    // queue rows behind).
+    if (contact.status !== "active" || contact.archived_at || contact.deleted_at) {
       await admin
         .from("queue_recipients")
         .update({ status: "skipped" })

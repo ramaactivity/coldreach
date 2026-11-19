@@ -52,6 +52,7 @@ type Candidate = {
     position: string | null;
     status: string;
     archived_at: string | null;
+    deleted_at: string | null;
     unsubscribe_token: string;
     language_pref: string | null;
   };
@@ -215,7 +216,7 @@ export async function runFollowupsForQueue(
   // out-of-office reply. Paged because PostgREST caps a response at 1000 rows
   // and a busy queue sends more than that inside the window.
   const selectCols = `id, contact_id, campaign_recipient_id, sent_at,
-       contact:contacts!inner(id, email, first_name, last_name, company, position, status, archived_at, unsubscribe_token, language_pref),
+       contact:contacts!inner(id, email, first_name, last_name, company, position, status, archived_at, deleted_at, unsubscribe_token, language_pref),
        campaign_recipient:campaign_recipients!inner(
          id, gmail_message_id, gmail_thread_id, gmail_subject_used, status, ooo_until
        )`;
@@ -323,7 +324,8 @@ export async function runFollowupsForQueue(
     if (contact.status !== "active") continue;
     // Skip contacts the user or the bounce/stale archiver has shelved —
     // archived_at is set independently of `status`, so status alone misses them.
-    if (contact.archived_at) continue;
+    // Deleted / merged-away contacts keep their queue rows (soft delete).
+    if (contact.archived_at || contact.deleted_at) continue;
     if (excluded.has(contact.id)) continue;
     if (cr.status === "replied" || cr.status === "bounced") continue;
 
