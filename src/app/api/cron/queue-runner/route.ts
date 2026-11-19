@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runQueue } from "@/lib/queue-runner";
 import { startOfTodayWibIso } from "@/lib/quota-reset";
+import { syncTetraOpsBlocks } from "@/lib/tetra-ops-blocks";
 import {
   isTodayHolidayWIBAsync,
   holidayDataLooksStale,
@@ -89,6 +90,11 @@ export async function GET(request: NextRequest) {
   const mm = String(wibNow.getUTCMinutes()).padStart(2, "0");
   const currentTime = `${hh}:${mm}:00`;
 
+  // Tetra Ops berhenti/tolak/jangan_hubungi → excluded before anything sends.
+  // On failure the Hermes (Tetra Ops draft) queues hold this tick.
+  const blocks = await syncTetraOpsBlocks(admin);
+  const held = blocks.ok ? [] : blocks.held_workspace_ids;
+
   // Active, non-test queues. We deliberately DON'T filter on the cached
   // `total_pending` counter here: it's a denormalized cache that drifts
   // (skips/external inserts don't keep it in sync), and gating on it once
@@ -108,7 +114,7 @@ export async function GET(request: NextRequest) {
   const { data: queues } = await admin
     .from("send_queues")
     .select(
-      "id, schedule_days, schedule_start_time, schedule_end_time, daily_target, is_one_shot, scheduled_start_at, last_run_at",
+      "id, workspace_id, schedule_days, schedule_start_time, schedule_end_time, daily_target, is_one_shot, scheduled_start_at, last_run_at",
     )
     .eq("is_active", true)
     .eq("test_mode", false)
@@ -125,6 +131,7 @@ export async function GET(request: NextRequest) {
 
   type QueueRow = {
     id: string;
+    workspace_id: string;
     schedule_days: number[];
     schedule_start_time: string;
     schedule_end_time: string;
@@ -138,6 +145,7 @@ export async function GET(request: NextRequest) {
   // fly at once instead of one-at-a-time in front of each send.
   const plans = await Promise.all(
     ((queues ?? []) as QueueRow[]).map(async (queue) => {
+      if (held === null || held.includes(queue.workspace_id)) return null;
       if (queue.is_one_shot) {
         // One-shot: only check scheduled_start_at (if set, must have passed).
         if (queue.scheduled_start_at && new Date(queue.scheduled_start_at) > now) {
@@ -235,6 +243,7 @@ export async function GET(request: NextRequest) {
     elapsed_ms: Date.now() - startedAtMs,
     queues_processed: results.length,
     queues_total: (queues ?? []).length,
+    tetra_ops: blocks,
     // True when the shared budget cut a send loop short — the signal to watch
     // if daily totals ever drift below target again.
     hit_time_budget: Date.now() >= sendDeadlineMs,

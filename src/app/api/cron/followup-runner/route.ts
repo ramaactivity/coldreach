@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runFollowupsForQueue } from "@/lib/followup-runner";
+import { syncTetraOpsBlocks } from "@/lib/tetra-ops-blocks";
 import {
   isTodayHolidayWIBAsync,
   holidayDataLooksStale,
@@ -56,6 +57,11 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  // Tetra Ops berhenti/tolak/jangan_hubungi → excluded before any follow-up.
+  // On failure the Hermes (Tetra Ops draft) queues hold this run.
+  const blocks = await syncTetraOpsBlocks(admin);
+  const held = blocks.ok ? [] : blocks.held_workspace_ids;
+
   // Exclude test_mode queues — those send only to the owner's inbox via
   // "Run Now" and must NEVER fire follow-ups at the real contacts recorded
   // during the test run. Do NOT filter on followup_template_id: queues
@@ -65,7 +71,7 @@ export async function GET(request: NextRequest) {
   // early when none are configured.
   const { data: allQueues } = await admin
     .from("send_queues")
-    .select("id, schedule_days, schedule_start_time, schedule_end_time")
+    .select("id, workspace_id, schedule_days, schedule_start_time, schedule_end_time")
     .eq("is_active", true)
     .eq("followup_enabled", true)
     .eq("test_mode", false);
@@ -77,10 +83,12 @@ export async function GET(request: NextRequest) {
   const currentTime = wibNow.toISOString().slice(11, 19);
   const queues = (allQueues ?? []).filter((q) => {
     const r = q as {
+      workspace_id: string;
       schedule_days: number[] | null;
       schedule_start_time: string | null;
       schedule_end_time: string | null;
     };
+    if (held === null || held.includes(r.workspace_id)) return false;
     if (r.schedule_days && !r.schedule_days.includes(dowIso)) return false;
     if (r.schedule_start_time && currentTime < r.schedule_start_time) return false;
     if (r.schedule_end_time && currentTime > r.schedule_end_time) return false;
@@ -114,6 +122,7 @@ export async function GET(request: NextRequest) {
     queues_checked: results.length,
     total_sent: results.reduce((sum, r) => sum + r.sent, 0),
     hit_time_budget: Date.now() > sendDeadlineMs,
+    tetra_ops: blocks,
     results,
   });
 }

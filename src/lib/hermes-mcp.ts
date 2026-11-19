@@ -8,6 +8,7 @@ import { startOfTodayWibIso } from "@/lib/quota-reset";
 import { addDaysWIB, todayWIB } from "@/lib/holidays-id";
 import { wibDate } from "@/lib/ooo";
 import { borrowerAllowance, senderScope } from "@/lib/sender-account";
+import { excludedContactIds } from "@/lib/tetra-ops-blocks";
 
 /**
  * MCP server for the Hermes sales agent: plain JSON-RPC over one stateless
@@ -182,7 +183,7 @@ async function checkEmails(s: Scope, rawEmails: string[]): Promise<Check[]> {
     new Set(valid.map((e) => corporateDomainOf(e)).filter((d): d is string => !!d)),
   );
 
-  const [crRes, qrRes, domRes, deadMx] = await Promise.all([
+  const [crRes, qrRes, domRes, deadMx, excluded] = await Promise.all([
     valid.length
       ? s.admin
           .from("campaign_recipients")
@@ -206,6 +207,7 @@ async function checkEmails(s: Scope, rawEmails: string[]): Promise<Check[]> {
       : Promise.resolve({ data: [] }),
     // Webmail (gmail/yahoo/…) always has MX — only company domains are looked up.
     deadMxDomains(domains),
+    excludedContactIds(s.admin, s.ws.id),
   ]);
 
   type Cr = {
@@ -237,6 +239,7 @@ async function checkEmails(s: Scope, rawEmails: string[]): Promise<Check[]> {
     if (d0 && deadMx.has(d0)) hard.push(`domain tidak menerima email (${d0} tidak punya MX)`);
     if (c && c.status !== "active") hard.push(`status kontak: ${c.status}`);
     else if (c?.archived_at) hard.push(`kontak diarsipkan (${c.archive_reason ?? "manual"})`);
+    if (c && excluded.has(c.id)) hard.push("dikecualikan di workspace ini (prospek diblokir di Tetra Ops)");
 
     const mine = crs.filter((r) => r.contact_email === email);
     if (mine.some((r) => r.status === "bounced")) hard.push("pernah bounce");

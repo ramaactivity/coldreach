@@ -13,6 +13,7 @@ import { ensureDailyQuotaFresh, startOfTodayWibIso } from "@/lib/quota-reset";
 import type { SignatureData } from "@/lib/signature";
 import { wibDate } from "@/lib/ooo";
 import { borrowerAllowance, borrowerReserve, senderScope } from "@/lib/sender-account";
+import { excludedContactIds } from "@/lib/tetra-ops-blocks";
 
 export type RunQueueResult = {
   queue_id: string;
@@ -435,7 +436,7 @@ export async function runQueue(
     .filter((e): e is string => !!e);
 
   // These four are independent of each other — one round of round trips.
-  const [openerRes, alreadySentRes, todayRowsRes, bouncedRes] = await Promise.all([
+  const [openerRes, alreadySentRes, todayRowsRes, bouncedRes, excluded] = await Promise.all([
     queue.use_ai_opener && candidateContactIds.length > 0
       ? admin
           .from("contact_workspace_data")
@@ -484,6 +485,9 @@ export async function runQueue(
           .eq("status", "bounced")
           .in("contact_email", candidateEmailsLower)
       : Promise.resolve({ data: null }),
+    // Excluded from this workspace (e.g. Tetra Ops berhenti/tolak). Throws on
+    // a read error — the queue doesn't send blind.
+    excludedContactIds(admin, queue.workspace_id),
   ]);
 
   // Pre-fetched cached AI openers for the candidate contacts in this batch.
@@ -603,6 +607,14 @@ export async function runQueue(
       await admin
         .from("queue_recipients")
         .update({ status: "skipped" })
+        .eq("id", recipient.id);
+      result.skipped++;
+      continue;
+    }
+    if (excluded.has(contact.id)) {
+      await admin
+        .from("queue_recipients")
+        .update({ status: "skipped", status_reason: "dikecualikan di workspace ini" })
         .eq("id", recipient.id);
       result.skipped++;
       continue;

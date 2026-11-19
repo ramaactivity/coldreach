@@ -7,6 +7,7 @@ import { ensureDailyQuotaFresh, startOfTodayWibIso } from "@/lib/quota-reset";
 import type { SignatureData } from "@/lib/signature";
 import { followupDueAt } from "@/lib/ooo";
 import { senderScope } from "@/lib/sender-account";
+import { excludedContactIds } from "@/lib/tetra-ops-blocks";
 
 export type FollowupRunResult = {
   queue_id: string;
@@ -309,6 +310,9 @@ export async function runFollowupsForQueue(
   }
 
   const now = Date.now();
+  // Excluded from this workspace (e.g. Tetra Ops berhenti/tolak) — filtered
+  // before the per-run cap so they don't take follow-up slots.
+  const excluded = await excludedContactIds(admin, queue.workspace_id);
 
   // Compute eligible candidates with their target step
   const candidates: Candidate[] = [];
@@ -320,6 +324,7 @@ export async function runFollowupsForQueue(
     // Skip contacts the user or the bounce/stale archiver has shelved —
     // archived_at is set independently of `status`, so status alone misses them.
     if (contact.archived_at) continue;
+    if (excluded.has(contact.id)) continue;
     if (cr.status === "replied" || cr.status === "bounced") continue;
 
     const hist = historyByCR.get(r.campaign_recipient_id);
