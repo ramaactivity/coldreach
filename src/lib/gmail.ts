@@ -1,5 +1,6 @@
 import { google } from "googleapis";
 import { encrypt, decrypt } from "@/lib/crypto";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const GMAIL_SCOPES = [
   "openid",
@@ -98,7 +99,25 @@ export async function refreshAccessToken(
   const refreshToken = decrypt(refreshTokenEncrypted);
   const oauth = getOAuthClient();
   oauth.setCredentials({ refresh_token: refreshToken });
-  const { credentials } = await oauth.refreshAccessToken();
+  let credentials;
+  try {
+    ({ credentials } = await oauth.refreshAccessToken());
+  } catch (err) {
+    // Revoked / expired grant: every sender, reply and bounce poll for this
+    // account fails from now on. Flag it so Settings shows "needs reconnect"
+    // instead of "healthy" (visualtetra@ sat dead for 7 days unnoticed). The
+    // gmail-connect callback resets it to healthy on reconnect.
+    if (isInvalidGrant(err)) {
+      await createAdminClient()
+        .from("email_accounts")
+        .update({ health_status: "needs_reconnect" })
+        .eq("refresh_token_encrypted", refreshTokenEncrypted)
+        .then(({ error }) => {
+          if (error) console.error("mark needs_reconnect failed:", error.message);
+        });
+    }
+    throw err;
+  }
 
   if (!credentials.access_token) {
     throw new Error("Failed to refresh access token");
@@ -112,6 +131,14 @@ export async function refreshAccessToken(
     access_token: credentials.access_token,
     expires_at: expiresAt,
   };
+}
+
+function isInvalidGrant(err: unknown): boolean {
+  const e = err as { message?: string; response?: { data?: { error?: string } } };
+  return (
+    e?.response?.data?.error === "invalid_grant" ||
+    String(e?.message ?? "").includes("invalid_grant")
+  );
 }
 
 export { encrypt as encryptToken, decrypt as decryptToken };
