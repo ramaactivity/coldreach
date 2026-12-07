@@ -3,15 +3,21 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { getWorkspaceBySlug } from "@/lib/workspaces";
 import {
   apolloSearchPeople,
-  apolloBulkMatch,
   apolloCounts,
   type ApolloPerson,
   type ApolloSearchCriteria,
 } from "@/lib/apollo";
+import {
+  importApolloIds,
+  gatherNewApolloIds,
+  type ImportResult,
+} from "@/lib/apollo-import";
+import type { ApolloPersona } from "@/lib/apollo-persona";
+
+export type { ImportResult, ApolloPersona };
 
 export type DiscoverPerson = ApolloPerson & { alreadyImported: boolean };
 
@@ -23,15 +29,6 @@ export type SearchState = {
   totalEntries?: number;
   counts?: { total: number; netNew: number; saved: number };
   nextPage?: number | null; // next Apollo page to load, or null when exhausted
-};
-
-export type ImportResult = {
-  error?: string;
-  found?: number;
-  deduped?: number;
-  imported?: number;
-  credits_used?: number;
-  no_email?: number;
 };
 
 async function authWorkspace(slug: string) {
@@ -96,7 +93,7 @@ export async function searchApollo(
   };
 }
 
-// Core: dedup by apollo_id → reveal → dedup/backfill by email → insert.
+// Thin wrapper: shared import core + page revalidation.
 async function doImport(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
@@ -104,116 +101,12 @@ async function doImport(
   slug: string,
   apolloIds: string[],
 ): Promise<ImportResult> {
-  const found = apolloIds.length;
-  if (found === 0) return { found: 0, deduped: 0, imported: 0, credits_used: 0 };
-
-  // 1. Dedup-first by apollo_id — never spend a reveal credit on a known person.
-  const { data: known } = await supabase
-    .from("contacts")
-    .select("apollo_id")
-    .eq("user_id", userId)
-    .in("apollo_id", apolloIds);
-  const knownIds = new Set(
-    (known ?? []).map((r) => (r as { apollo_id: string }).apollo_id),
-  );
-  const newIds = apolloIds.filter((id) => !knownIds.has(id));
-  let deduped = apolloIds.length - newIds.length;
-  if (newIds.length === 0) {
-    return { found, deduped, imported: 0, credits_used: 0 };
+  const res = await importApolloIds(supabase, userId, workspaceId, apolloIds);
+  if ((res.imported ?? 0) > 0 || (res.credits_used ?? 0) > 0) {
+    revalidatePath(`/w/${slug}/contacts`);
+    revalidatePath(`/w/${slug}/dashboard`);
   }
-
-  // 2. Reveal emails (paid).
-  const matches = await apolloBulkMatch(newIds);
-  const revealed = matches.filter((m) => m.email);
-  const noEmail = newIds.length - revealed.length;
-  const creditsUsed = revealed.length; // estimate: credit on successful reveal
-
-  if (revealed.length === 0) {
-    return { found, deduped, imported: 0, credits_used: 0, no_email: noEmail };
-  }
-
-  // 3. Dedup vs existing emails; backfill apollo_id on matches we already have.
-  const emails = revealed.map((m) => m.email as string);
-  const { data: existingByEmail } = await supabase
-    .from("contacts")
-    .select("id, email, apollo_id")
-    .eq("user_id", userId)
-    .in("email", emails);
-  const existingEmail = new Map<string, { id: string; apollo_id: string | null }>();
-  for (const r of existingByEmail ?? []) {
-    const row = r as { id: string; email: string; apollo_id: string | null };
-    existingEmail.set(row.email.toLowerCase(), { id: row.id, apollo_id: row.apollo_id });
-  }
-
-  const toInsert: Array<Record<string, unknown>> = [];
-  for (const m of revealed) {
-    const email = (m.email as string).toLowerCase();
-    const hit = existingEmail.get(email);
-    if (hit) {
-      deduped++;
-      // Backfill apollo_id so future searches dedup this for free.
-      if (!hit.apollo_id && m.id) {
-        await supabase
-          .from("contacts")
-          .update({ apollo_id: m.id })
-          .eq("id", hit.id);
-      }
-      continue;
-    }
-    toInsert.push({
-      user_id: userId,
-      email,
-      apollo_id: m.id,
-      first_name: m.first_name,
-      last_name: m.last_name,
-      company: m.organization_name,
-      position: m.title,
-      website: m.organization_website,
-      tags: ["apollo"],
-      source: "apollo",
-    });
-  }
-
-  let imported = 0;
-  if (toInsert.length > 0) {
-    const { data: inserted } = await supabase
-      .from("contacts")
-      .upsert(toInsert, { onConflict: "user_id,email", ignoreDuplicates: true })
-      .select("id");
-    const ids = (inserted ?? []).map((r) => (r as { id: string }).id);
-    imported = ids.length;
-    if (ids.length > 0) {
-      await supabase.from("contact_workspace_data").upsert(
-        ids.map((id) => ({
-          contact_id: id,
-          workspace_id: workspaceId,
-          user_id: userId,
-          lead_stage_id: "new",
-          lead_stage_updated_at: new Date().toISOString(),
-        })),
-        { onConflict: "contact_id,workspace_id", ignoreDuplicates: true },
-      );
-    }
-  }
-
-  // Log credit spend for the workspace stat card + reminder. activity_log is
-  // service-role-only under RLS, so use the admin client (a user-scoped insert
-  // is silently rejected — that's why the estimate didn't move before).
-  if (creditsUsed > 0) {
-    const admin = createAdminClient();
-    const { error: logErr } = await admin.from("activity_log").insert({
-      user_id: userId,
-      workspace_id: workspaceId,
-      activity_type: "apollo_credits_used",
-      entity_type: "contacts",
-      metadata: { count: creditsUsed, imported, found },
-    });
-    if (logErr) console.error("apollo_credits_used log failed:", logErr.message);
-  }
-
-  revalidatePath(`/w/${slug}/contacts`);
-  revalidatePath(`/w/${slug}/dashboard`);
-  return { found, deduped, imported, credits_used: creditsUsed, no_email: noEmail };
+  return res;
 }
 
 /** Import selected candidates by Apollo id. */
@@ -244,35 +137,8 @@ export async function quickImportApollo(
   const { supabase, user, workspace } = await authWorkspace(slug);
   if (!workspace) return { error: "Workspace not found" };
   const want = Math.max(1, Math.floor(n));
-  const MAX_PAGES = 40; // safety bound; search is free but rate-limited
-
   try {
-    const collected: string[] = [];
-    const seen = new Set<string>();
-    for (let page = 1; page <= MAX_PAGES && collected.length < want; page++) {
-      const res = await apolloSearchPeople({ ...criteria, perPage: 100 }, page);
-      if (res.people.length === 0) break;
-      const pageIds = res.people
-        .map((p) => p.id)
-        .filter((id) => !seen.has(id));
-      pageIds.forEach((id) => seen.add(id));
-      // Dedup vs ColdReach (free) before collecting.
-      const { data: known } = await supabase
-        .from("contacts")
-        .select("apollo_id")
-        .eq("user_id", user.id)
-        .in("apollo_id", pageIds.length ? pageIds : ["__none__"]);
-      const knownIds = new Set(
-        (known ?? []).map((r) => (r as { apollo_id: string }).apollo_id),
-      );
-      for (const id of pageIds) {
-        if (!knownIds.has(id)) {
-          collected.push(id);
-          if (collected.length >= want) break;
-        }
-      }
-      if (page >= res.totalPages) break;
-    }
+    const collected = await gatherNewApolloIds(supabase, user.id, criteria, want);
     if (collected.length === 0)
       return { found: 0, deduped: 0, imported: 0, credits_used: 0 };
     return await doImport(supabase, user.id, workspace.id, slug, collected);
@@ -303,15 +169,6 @@ export async function syncApolloCredits(
 }
 
 // --- Personas: named search presets, stored in users.preferences.apollo_personas ---
-
-export type ApolloPersona = {
-  id: string;
-  name: string;
-  titles: string;
-  locations: string;
-  keywords: string;
-  netNewOnly: boolean;
-};
 
 async function readPersonas(
   supabase: Awaited<ReturnType<typeof createClient>>,

@@ -33,24 +33,7 @@ import {
   type ImportResult,
   type ApolloPersona,
 } from "./actions";
-
-function splitList(s: string): string[] {
-  return s
-    .split(/[,\n]/)
-    .map((t) => t.trim())
-    .filter(Boolean);
-}
-
-// City names → "City, Indonesia" so Apollo never matches a same-named city
-// abroad. Drops a bare "indonesia" token and won't double-append.
-function buildLocations(cities: string[]): string[] {
-  const out = cities
-    .map((t) => t.trim())
-    .filter(Boolean)
-    .filter((t) => t.toLowerCase() !== "indonesia")
-    .map((t) => (/indonesia/i.test(t) ? t : `${t}, Indonesia`));
-  return Array.from(new Set(out));
-}
+import { splitList, buildLocations } from "@/lib/apollo-persona";
 
 const idr = (n: number) => n.toLocaleString("id-ID");
 
