@@ -8,6 +8,7 @@ import {
   Kanban,
   PenLine,
   ListPlus,
+  Inbox,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getWorkspaceBySlug } from "@/lib/workspaces";
@@ -19,6 +20,11 @@ import { SignatureForm } from "./signature-form";
 import { PipelineStagesEditor } from "./pipeline-stages-editor";
 import { CustomFieldsEditor } from "./custom-fields-editor";
 import { PageHeader } from "@/components/ui/page-header";
+import { InboxTidyCard } from "./inbox-tidy-card";
+import { lastBacklogRun } from "@/lib/inbox-cleanup";
+
+// "Beresin Inbox" server actions run here in rounds of up to ~40 s.
+export const maxDuration = 60;
 
 export default async function WorkspaceSettingsPage({
   params,
@@ -37,7 +43,7 @@ export default async function WorkspaceSettingsPage({
   const { data: emailAccount } = await supabase
     .from("email_accounts")
     .select(
-      "id, email, display_name, oauth_scope, token_expires_at, is_active, daily_quota, emails_sent_today, quota_reset_at, health_status, health_notes, warmup_mode, warmup_started_at, auto_ramp_enabled, last_used_at",
+      "id, email, display_name, oauth_scope, token_expires_at, is_active, daily_quota, emails_sent_today, quota_reset_at, health_status, health_notes, warmup_mode, warmup_started_at, auto_ramp_enabled, last_used_at, provider, inbox_tidy",
     )
     .eq("workspace_id", workspace.id)
     .maybeSingle();
@@ -52,6 +58,10 @@ export default async function WorkspaceSettingsPage({
         },
       );
   }
+
+  const gmailAccount =
+    emailAccount?.is_active && emailAccount.provider !== "smtp" ? emailAccount : null;
+  const lastRun = gmailAccount ? await lastBacklogRun(supabase, gmailAccount.id) : null;
 
   return (
     <div className="mx-auto w-full max-w-7xl px-6 py-8 lg:px-8">
@@ -86,6 +96,22 @@ export default async function WorkspaceSettingsPage({
           />
           <GmailConnectionCard slug={slug} account={emailAccount} />
         </section>
+
+        {gmailAccount && (
+          <section>
+            <SectionHeading
+              icon={Inbox}
+              title="Beresin Inbox"
+              description="ColdReach merapikan Gmail akun ini supaya balasan prospek tidak ketimbun bounce dan balasan otomatis. Label ColdReach juga muncul di aplikasi Gmail di HP."
+            />
+            <InboxTidyCard
+              slug={slug}
+              email={gmailAccount.email}
+              autoTidy={gmailAccount.inbox_tidy !== false}
+              lastRun={lastRun && { at: lastRun.at, archived: lastRun.archived }}
+            />
+          </section>
+        )}
 
         {/* Workspace Info */}
         <section>

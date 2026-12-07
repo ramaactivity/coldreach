@@ -439,7 +439,7 @@ export async function pollRepliesForAccount(
  * written before email_account_id existed) untagged rows of the workspaces
  * that send through it. A pooled workspace's other mailbox never matches.
  */
-async function ownRowsFilter(
+export async function ownRowsFilter(
   admin: SupabaseClient,
   account: { id: string; workspace_id: string | null },
 ): Promise<string> {
