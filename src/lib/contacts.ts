@@ -253,10 +253,9 @@ export async function listContacts(
 
   const { data, count, error } = await query;
 
-  if (error) {
-    console.error("listContacts error:", error);
-    return { contacts: [], total: 0 };
-  }
+  // Throw so contacts/error.tsx says "gagal" — an empty list here used to tell
+  // the owner the workspace had no contacts and to import a CSV.
+  if (error) throw new Error(`listContacts: ${error.message}`);
 
   // Supabase returns workspace_data as an array (because of the !left join);
   // flatten to a single object or null.
@@ -414,10 +413,8 @@ export async function getContactById(
     .is("deleted_at", null)
     .maybeSingle();
 
-  if (error) {
-    console.error("getContactById error:", error);
-    return null;
-  }
+  // A failed read is not "not found" (that rendered a 404).
+  if (error) throw new Error(`getContactById: ${error.message}`);
   return (data as Contact) ?? null;
 }
 
@@ -428,10 +425,7 @@ export async function getContactCount(): Promise<number> {
     .select("id", { count: "exact", head: true })
     .is("deleted_at", null);
 
-  if (error) {
-    console.error("getContactCount error:", error);
-    return 0;
-  }
+  if (error) throw new Error(`getContactCount: ${error.message}`);
   return count ?? 0;
 }
 

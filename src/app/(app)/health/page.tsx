@@ -58,7 +58,7 @@ function BounceRate({ bounced, sent }: { bounced: number; sent: number }) {
 export default async function HealthPage() {
   const user = await requireCurrentUser();
   const supabase = await createClient();
-  const [{ data: health }, workspaces, { data: accountRows }] = await Promise.all([
+  const [{ data: health, error: healthErr }, workspaces, { data: accountRows, error: accErr }] = await Promise.all([
     supabase.rpc("send_health", { p_days: DAYS }),
     getUserWorkspaces(),
     supabase
@@ -67,6 +67,8 @@ export default async function HealthPage() {
       .eq("is_active", true)
       .order("created_at"),
   ]);
+  // Zero sends/bounces on a failed read reads as "healthy" — fail loudly instead.
+  if (healthErr || accErr) throw new Error(`health: ${(healthErr ?? accErr)!.message}`);
   const h = (health ?? { daily: [], bounce_types: [], domains: [] }) as Health;
   const accounts = (accountRows ?? []) as Account[];
   const wsName = new Map(workspaces.map((w) => [w.id, w.name]));

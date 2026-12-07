@@ -347,7 +347,7 @@ export async function archiveContact(id: string, slug: string) {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  await supabase
+  const { error } = await supabase
     .from("contacts")
     .update({
       archived_at: new Date().toISOString(),
@@ -355,6 +355,8 @@ export async function archiveContact(id: string, slug: string) {
     })
     .eq("id", id)
     .eq("user_id", user.id);
+  // Used to report ok without checking — the button looked like it worked.
+  if (error) throw new Error(`archiveContact: ${error.message}`);
 
   await supabase
     .from("queue_recipients")
@@ -375,7 +377,7 @@ export async function unarchiveContact(id: string, slug: string) {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  await supabase
+  const { error } = await supabase
     .from("contacts")
     .update({
       archived_at: null,
@@ -387,6 +389,8 @@ export async function unarchiveContact(id: string, slug: string) {
     })
     .eq("id", id)
     .eq("user_id", user.id);
+  // Used to report ok without checking — the button looked like it worked.
+  if (error) throw new Error(`unarchiveContact: ${error.message}`);
 
   revalidatePath(`/w/${slug}/contacts`);
   revalidatePath(`/w/${slug}/contacts/${id}`);

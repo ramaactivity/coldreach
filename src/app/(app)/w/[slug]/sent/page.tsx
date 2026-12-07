@@ -90,7 +90,7 @@ export default async function SentPage({
   const since = `${addDaysWIB(todayWIB(), -DAYS)}T00:00:00+07:00`;
 
   const supabase = await createClient();
-  const { data, count } = await supabase
+  const { data, count, error } = await supabase
     .from("queue_recipients")
     .select(
       "id, contact_id, status, sent_at, template_id, custom_subject, custom_body, campaign_recipient_id, contact:contacts!inner(email, first_name, last_name, company, position, status, language_pref), campaign_recipient:campaign_recipients(gmail_subject_used)",
@@ -101,6 +101,8 @@ export default async function SentPage({
     .gte("sent_at", since)
     .order("sent_at", { ascending: false })
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  // A failed read must not look like "0 email".
+  if (error) throw new Error(`sent: ${error.message}`);
   const rows = (data ?? []) as Row[];
   const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
 

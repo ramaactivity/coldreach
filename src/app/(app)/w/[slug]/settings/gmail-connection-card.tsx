@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "@/components/ui/dialog";
+import { toast } from "@/components/ui/toast-provider";
 import { disconnectGmail, toggleWarmupMode, toggleAutoRamp } from "./actions";
 import { QuotaForm } from "./quota-form";
 import { SmtpConnectForm } from "./smtp-connect-form";
@@ -94,13 +95,14 @@ export function GmailConnectionCard({
     if (!account) return;
     const ok = await confirm({
       title: "Putuskan akun email?",
-      description: `${account.email} akan terputus. Kamu bisa menghubungkannya lagi nanti.`,
+      description: `${account.email} akan terputus dan antrean yang memakai akun ini berhenti mengirim sampai dihubungkan lagi.`,
       confirmLabel: "Putuskan",
       destructive: true,
     });
     if (!ok) return;
     startTransition(async () => {
-      await disconnectGmail(slug, account.id);
+      const res = await disconnectGmail(slug, account.id);
+      if (res.error) toast.error("Gagal memutuskan akun", { description: res.error });
       router.refresh();
     });
   }
@@ -108,7 +110,8 @@ export function GmailConnectionCard({
   function handleToggleWarmup() {
     if (!account) return;
     startTransition(async () => {
-      await toggleWarmupMode(slug, account.id, !account.warmup_mode);
+      const res = await toggleWarmupMode(slug, account.id, !account.warmup_mode);
+      if (res.error) toast.error("Gagal mengubah mode pemanasan", { description: res.error });
       router.refresh();
     });
   }
@@ -116,7 +119,8 @@ export function GmailConnectionCard({
   function handleToggleAutoRamp() {
     if (!account) return;
     startTransition(async () => {
-      await toggleAutoRamp(slug, account.id, !account.auto_ramp_enabled);
+      const res = await toggleAutoRamp(slug, account.id, !account.auto_ramp_enabled);
+      if (res.error) toast.error("Gagal mengubah kenaikan kuota otomatis", { description: res.error });
       router.refresh();
     });
   }

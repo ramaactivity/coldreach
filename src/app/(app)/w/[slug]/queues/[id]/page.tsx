@@ -73,6 +73,10 @@ export default async function QueueDetailPage({
         .order("name"),
       supabase.rpc("get_queue_template_breakdown", { p_queue_id: id }),
     ]);
+  // These feed the account quota, template picker and A/B table; a failed read
+  // used to make them silently vanish.
+  const loadErr = accountResult.error ?? allTemplatesResult.error ?? breakdownResult.error;
+  if (loadErr) throw new Error(`queue page: ${loadErr.message}`);
   const account = accountResult.data as
     | {
         id: string;

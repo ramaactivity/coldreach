@@ -18,7 +18,7 @@ export default async function DraftsPage({
   if (!workspace || !workspace.approval_mode) notFound();
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("queue_recipients")
     .select(
       "id, status, scheduled_for_date, custom_subject, custom_body, created_at, contact:contacts!inner(email, company, first_name, last_name, position)",
@@ -30,6 +30,8 @@ export default async function DraftsPage({
     .not("custom_body", "is", null)
     .order("created_at")
     .limit(200);
+  // A failed read must not look like "Tidak ada draf".
+  if (error) throw new Error(`drafts: ${error.message}`);
 
   const drafts: Draft[] = (data ?? []).map((r) => {
     const c = Array.isArray(r.contact) ? r.contact[0] : r.contact;

@@ -17,7 +17,7 @@ export async function disconnectGmail(slug: string, accountId: string) {
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  await supabase
+  const { error } = await supabase
     .from("email_accounts")
     .update({
       workspace_id: null,
@@ -27,7 +27,9 @@ export async function disconnectGmail(slug: string, accountId: string) {
     .eq("id", accountId)
     .eq("user_id", user.id);
 
+  if (error) return { error: error.message };
   revalidatePath(`/w/${slug}/settings`);
+  return {};
 }
 
 export async function toggleWarmupMode(
@@ -53,13 +55,15 @@ export async function toggleWarmupMode(
     warmup_started_at: enabled ? new Date().toISOString() : null,
   };
 
-  await supabase
+  const { error } = await supabase
     .from("email_accounts")
     .update(updates)
     .eq("id", accountId)
     .eq("user_id", user.id);
 
+  if (error) return { error: error.message };
   revalidatePath(`/w/${slug}/settings`);
+  return {};
 }
 
 export async function toggleAutoRamp(
@@ -73,13 +77,15 @@ export async function toggleAutoRamp(
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  await supabase
+  const { error } = await supabase
     .from("email_accounts")
     .update({ auto_ramp_enabled: enabled })
     .eq("id", accountId)
     .eq("user_id", user.id);
 
+  if (error) return { error: error.message };
   revalidatePath(`/w/${slug}/settings`);
+  return {};
 }
 
 // =============================================================================
