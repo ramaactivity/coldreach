@@ -34,6 +34,7 @@ import { DealPanel } from "./deal-panel";
 import { ActivityTimeline } from "./activity-timeline";
 import { AltEmailsPanel } from "./alt-emails-panel";
 import { Button } from "@/components/ui/button";
+import { ConfirmSubmitButton } from "@/components/ui/confirm-submit-button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 
@@ -218,21 +219,27 @@ export default async function ContactDetailPage({
             <form action={unarchiveAction}>
               <Button variant="secondary" size="sm" type="submit">
                 <RotateCcw className="h-3.5 w-3.5" />
-                Restore
+                Pulihkan
               </Button>
             </form>
           ) : (
             <form action={archiveAction}>
               <Button variant="secondary" size="sm" type="submit">
                 <Archive className="h-3.5 w-3.5" />
-                Archive
+                Arsipkan
               </Button>
             </form>
           )}
-          <form action={deleteAction}>
-            <Button variant="destructive" size="sm" type="submit">
-              Delete
-            </Button>
+          {/* Fitts: kept apart from Arsipkan so a slip doesn't delete. */}
+          <form action={deleteAction} className="ml-2 border-l border-border pl-4">
+            <ConfirmSubmitButton
+              variant="destructive"
+              size="sm"
+              title="Hapus kontak ini?"
+              description="Kontak hilang dari SEMUA workspace dan tidak akan dikirimi email lagi. Kalau cuma mau berhenti mengirim, pilih Arsipkan."
+            >
+              Hapus
+            </ConfirmSubmitButton>
           </form>
         </div>
       </div>

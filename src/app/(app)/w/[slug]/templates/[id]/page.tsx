@@ -6,7 +6,8 @@ import { getTemplateById } from "@/lib/templates";
 import { TemplateForm } from "../template-form";
 import { updateTemplate, deleteTemplate, type TemplateFormState } from "../actions";
 import { AttachmentsManager } from "./attachments-manager";
-import { Button } from "@/components/ui/button";
+import { ConfirmSubmitButton } from "@/components/ui/confirm-submit-button";
+import { createClient } from "@/lib/supabase/server";
 import { Card } from "@/components/ui/card";
 
 export default async function TemplateEditPage({
@@ -21,6 +22,16 @@ export default async function TemplateEditPage({
 
   const template = await getTemplateById(id);
   if (!template) notFound();
+
+  // templates.times_used is never incremented (showed "0" for templates sent
+  // 1,000+ times); count real sends instead.
+  const supabase = await createClient();
+  const { count: sentCount, error: countErr } = await supabase
+    .from("queue_recipients")
+    .select("id", { count: "exact", head: true })
+    .eq("template_id", id)
+    .not("sent_at", "is", null);
+  if (countErr) throw new Error(`template send count: ${countErr.message}`);
 
   async function updateAction(_prev: TemplateFormState, formData: FormData) {
     "use server";
@@ -39,7 +50,7 @@ export default async function TemplateEditPage({
         className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted transition-colors hover:text-ink"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        Back to templates
+        Kembali ke template
       </Link>
 
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
@@ -54,13 +65,18 @@ export default async function TemplateEditPage({
               "—"
             )}
             <span className="mx-2">·</span>
-            <span>used {template.times_used} times</span>
+            <span>terkirim {(sentCount ?? 0).toLocaleString("id-ID")} kali</span>
           </p>
         </div>
         <form action={deleteAction}>
-          <Button variant="destructive" size="sm" type="submit">
-            Delete
-          </Button>
+          <ConfirmSubmitButton
+            variant="destructive"
+            size="sm"
+            title="Hapus template ini?"
+            description="Template tidak bisa dipakai lagi di antrean. Riwayat kiriman tetap tersimpan."
+          >
+            Hapus
+          </ConfirmSubmitButton>
         </form>
       </div>
 
