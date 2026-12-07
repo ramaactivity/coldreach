@@ -83,8 +83,8 @@ export async function buildAndSendDigests(
         .select("metadata")
         .eq("user_id", user.id)
         .eq("activity_type", "inbox_tidied")
-        .gte("created_at", yesterdayStart)
-        .lt("created_at", todayStart)
+        // Last 24h: includes this morning's 07:00 daily tidy.
+        .gte("created_at", new Date(Date.now() - DAY_MS).toISOString())
         .limit(1000),
     ]);
 

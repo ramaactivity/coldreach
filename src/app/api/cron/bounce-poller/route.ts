@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pollBouncesForAccount } from "@/lib/bounce-detector";
-import { tidyNoise } from "@/lib/inbox-cleanup";
+import { tidyDaily } from "@/lib/inbox-cleanup";
 import { runBounceBreaker } from "@/lib/quota-ramp";
 import { startOfTodayWibIso } from "@/lib/quota-reset";
 
@@ -56,15 +56,22 @@ export async function GET(request: NextRequest) {
     7,
     Math.max(1, Number(request.nextUrl.searchParams.get("days")) || 2),
   );
+  // Beresin Inbox runs once a day, on the 07:00 WIB tick (an hour before
+  // the digest), not every 30 min: Rama's call, to spare Vercel/Supabase.
+  // ?tidy=1 forces it for a manual run.
+  const wib = new Date(Date.now() + 7 * 3600e3);
+  const tidyTick =
+    request.nextUrl.searchParams.get("tidy") === "1" ||
+    (wib.getUTCHours() === 7 && wib.getUTCMinutes() < 30);
   const results = await Promise.all(
     (accounts ?? []).map(async (account) => {
       const r = await pollBouncesForAccount(admin, account, days);
-      if (account.provider === "smtp" || account.inbox_tidy === false) return r;
-      const noise_archived = await tidyNoise(admin, account).catch((err) => {
-        r.errors.push(`noise: ${err instanceof Error ? err.message : "unknown"}`);
+      if (!tidyTick || account.provider === "smtp" || account.inbox_tidy === false) return r;
+      const tidied = await tidyDaily(admin, account).catch((err) => {
+        r.errors.push(`tidy: ${err instanceof Error ? err.message : "unknown"}`);
         return 0;
       });
-      return { ...r, noise_archived };
+      return { ...r, tidied };
     }),
   );
 

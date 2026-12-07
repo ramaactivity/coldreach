@@ -97,5 +97,5 @@ export function tidySummary(rows: TidyRow[]): string | null {
     sum.promo && `${n("promo")} iklan & notifikasi`,
     sum.backlog && `${n("backlog")} dari tumpukan lama`,
   ].filter(Boolean);
-  return parts.length ? `• Inbox dirapikan: ${parts.join(", ")} diarsip (cek label ColdReach di Gmail)` : null;
+  return parts.length ? `• Inbox dirapikan 24 jam terakhir: ${parts.join(", ")} diarsip (cek label ColdReach di Gmail)` : null;
 }

@@ -1,7 +1,7 @@
 import { google, type gmail_v1 } from "googleapis";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptToken, encryptToken, refreshAccessToken } from "@/lib/gmail";
-import { archiveMessages, ensureTidyLabels } from "@/lib/inbox-tidy";
+import { archiveMessages, ensureTidyLabels, type TidyLabelIds } from "@/lib/inbox-tidy";
 import { ownRowsFilter } from "@/lib/reply-detector";
 
 /**
@@ -280,23 +280,30 @@ export async function undoLastBacklogRun(
 }
 
 /**
- * Every bounce-poller tick: new ads/notifications leave the inbox under the
- * same guards as the backlog. Only the last 2 days, so mail the owner put
- * back with "Kembalikan" is not archived again.
+ * Once a day (bounce-poller tick at 07:00 WIB): new bounces, auto-replies
+ * and ads/notifications leave the inbox under the same guards as the
+ * backlog. Only the last 3 days (one missed day is caught up), so mail the
+ * owner put back with "Kembalikan" is not archived again.
  */
-export async function tidyNoise(admin: SupabaseClient, account: TidyAccount): Promise<number> {
+export async function tidyDaily(admin: SupabaseClient, account: TidyAccount): Promise<number> {
   const gmail = await gmailClient(admin, account);
-  const ids = await listIds(gmail, `${BACKLOG_QUERIES.promo} newer_than:2d`, 1000);
-  if (ids.length === 0) return 0;
-  await archiveMessages(gmail, await ensureTidyLabels(gmail), "promo", ids);
-  const { error } = await admin.from("activity_log").insert({
-    user_id: account.user_id,
-    workspace_id: account.workspace_id,
-    activity_type: "inbox_tidied",
-    entity_type: "email_account",
-    entity_id: account.id,
-    metadata: { rule: "promo", count: ids.length, message_ids: ids },
-  });
-  if (error) throw new Error(`log: ${error.message}`);
-  return ids.length;
+  let labels: TidyLabelIds | null = null;
+  let total = 0;
+  for (const key of Object.keys(BACKLOG_QUERIES) as BacklogKey[]) {
+    const ids = await listIds(gmail, `${BACKLOG_QUERIES[key]} newer_than:3d`, 1000);
+    if (ids.length === 0) continue;
+    labels ??= await ensureTidyLabels(gmail);
+    await archiveMessages(gmail, labels, key, ids);
+    const { error } = await admin.from("activity_log").insert({
+      user_id: account.user_id,
+      workspace_id: account.workspace_id,
+      activity_type: "inbox_tidied",
+      entity_type: "email_account",
+      entity_id: account.id,
+      metadata: { rule: key, count: ids.length, message_ids: ids },
+    });
+    if (error) throw new Error(`log: ${error.message}`);
+    total += ids.length;
+  }
+  return total;
 }

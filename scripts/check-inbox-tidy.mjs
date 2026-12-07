@@ -99,7 +99,7 @@ console.log("check-inbox-tidy: ok");
       { metadata: { rule: "backlog", count: 500, undone_at: "2026-12-07" } },
       { metadata: null },
     ]),
-    "• Inbox dirapikan: 1.204 bounce, 3 balasan cuti, 2.500 iklan & notifikasi diarsip (cek label ColdReach di Gmail)",
+    "• Inbox dirapikan 24 jam terakhir: 1.204 bounce, 3 balasan cuti, 2.500 iklan & notifikasi diarsip (cek label ColdReach di Gmail)",
   );
   console.log("ok tidySummary");
 }

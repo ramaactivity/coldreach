@@ -2,7 +2,6 @@ import { google, type gmail_v1 } from "googleapis";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptToken, encryptToken, refreshAccessToken } from "@/lib/gmail";
 import { fetchRecentInbox, type SmtpConfig } from "@/lib/imap-smtp";
-import { archiveMessages, ensureTidyLabels, hasManualMark } from "@/lib/inbox-tidy";
 
 // Gmail search filter for bounce / DSN messages. Covers Google, Microsoft
 // Office 365, and most SMTP-RFC-3464 bounce flavours we've seen in the wild.
@@ -124,7 +123,6 @@ type EmailAccountRow = {
   access_token_encrypted: string;
   refresh_token_encrypted: string;
   token_expires_at: string;
-  inbox_tidy?: boolean | null;
 };
 
 export type BouncePollResult = {
@@ -137,8 +135,6 @@ export type BouncePollResult = {
   spam: number;
   contacts_archived: number;
   domains_blocked: number;
-  /** Bounce messages labelled "ColdReach/5 Bounce" and moved out of the inbox. */
-  archived: number;
   errors: string[];
 };
 
@@ -150,9 +146,6 @@ type BounceMessage = {
   body: string;
   /** Values to match against campaign_recipients.gmail_thread_id. */
   threadIds: string[];
-  /** Sender address and Gmail labels — Gmail only, for the archive guard. */
-  from?: string;
-  labelIds?: string[];
 };
 type FetchedBounce = BounceMessage | { id: string; error: string };
 
@@ -426,18 +419,15 @@ export async function pollBouncesForAccount(
     spam: 0,
     contacts_archived: 0,
     domains_blocked: 0,
-    archived: 0,
     errors: [],
   };
 
   let fetched: FetchedBounce[];
-  let gmail: gmail_v1.Gmail | null = null;
   try {
-    if (account.provider === "smtp" && account.smtp_config) {
-      fetched = await fetchImapBounces(account.email, account.smtp_config, windowDays);
-    } else {
-      ({ gmail, fetched } = await fetchGmailBounces(admin, account, windowDays));
-    }
+    fetched =
+      account.provider === "smtp" && account.smtp_config
+        ? await fetchImapBounces(account.email, account.smtp_config, windowDays)
+        : await fetchGmailBounces(admin, account, windowDays);
   } catch (err) {
     result.errors.push(err instanceof Error ? err.message : "unknown");
     return result;
@@ -453,16 +443,6 @@ export async function pollBouncesForAccount(
   const domainsToReevaluate = new Set<string>();
   // Contact ids freshly archived this run — used for queue cleanup batch.
   const archivedContactIds = new Set<string>();
-  // Gmail DSNs that matched one of our recipients — safe to move out of the
-  // inbox. Only real delivery-failure senders: a human writing "pesanan not
-  // delivered" passes the search filter but never gets archived.
-  const tidy = !!gmail && account.inbox_tidy !== false;
-  const toArchive: Array<{ id: string; labelIds: string[] }> = [];
-  const markArchivable = (b: BounceMessage) => {
-    if (tidy && DSN_SENDER_RX.test(b.from ?? "")) {
-      toArchive.push({ id: b.id, labelIds: b.labelIds ?? [] });
-    }
-  };
 
   for (const f of fetched) {
     result.scanned++;
@@ -553,12 +533,9 @@ export async function pollBouncesForAccount(
     }
 
     if (!hits || hits.length === 0) {
-      // Already recorded on an earlier run (the DSN is still in the inbox):
-      // nothing to log, just tidy it away.
-      if (tidy && (await alreadyBounced(admin, account.user_id, f.threadIds, [...variants]))) {
-        markArchivable(f);
-        continue;
-      }
+      // Already recorded on an earlier run (the DSN is still in the inbox
+      // until the daily tidy archives it): nothing to log.
+      if (await alreadyBounced(admin, account.user_id, f.threadIds, [...variants])) continue;
       // Fully exhausted — log so the user can audit what's slipping through.
       await admin.from("activity_log").insert({
         user_id: account.user_id,
@@ -576,7 +553,6 @@ export async function pollBouncesForAccount(
       continue;
     }
 
-    markArchivable(f);
     const nowIso = new Date().toISOString();
     const errorSnippet = body.slice(0, 500).replace(/\s+/g, " ").trim();
 
@@ -697,26 +673,6 @@ export async function pollBouncesForAccount(
     await cleanupPendingQueueRecipients(admin, Array.from(archivedContactIds));
   }
 
-  if (gmail && toArchive.length > 0) {
-    try {
-      const labels = await ensureTidyLabels(gmail);
-      const ids = toArchive.filter((m) => !hasManualMark(m.labelIds, labels)).map((m) => m.id);
-      await archiveMessages(gmail, labels, "bounce", ids);
-      result.archived = ids.length;
-      if (ids.length > 0) {
-        await admin.from("activity_log").insert({
-          user_id: account.user_id,
-          activity_type: "inbox_tidied",
-          entity_type: "email_account",
-          entity_id: account.id,
-          metadata: { rule: "bounce", count: ids.length, message_ids: ids },
-        });
-      }
-    } catch (err) {
-      result.errors.push(`tidy: ${err instanceof Error ? err.message : "unknown"}`);
-    }
-  }
-
   // Re-check each affected domain — block whole domain if threshold hit.
   for (const domain of domainsToReevaluate) {
     const r = await maybeBlockDomain(admin, account.user_id, domain);
@@ -733,7 +689,7 @@ async function fetchGmailBounces(
   admin: SupabaseClient,
   account: EmailAccountRow,
   windowDays: number,
-): Promise<{ gmail: gmail_v1.Gmail; fetched: FetchedBounce[] }> {
+): Promise<FetchedBounce[]> {
   let accessToken: string;
   try {
     accessToken = await getFreshToken(admin, account);
@@ -788,10 +744,6 @@ async function fetchGmailBounces(
               extractHeaderValue(full.data.payload?.headers ?? undefined, "Cc"),
             ].join("\n"),
             threadIds: full.data.threadId ? [full.data.threadId] : [],
-            from: senderAddress(
-              extractHeaderValue(full.data.payload?.headers ?? undefined, "From"),
-            ),
-            labelIds: full.data.labelIds ?? [],
           };
         } catch (err) {
           return { id: m.id, error: err instanceof Error ? err.message : "unknown" };
@@ -800,15 +752,11 @@ async function fetchGmailBounces(
     );
     for (const r of batchResults) if (r) fetched.push(r);
   }
-  return { gmail, fetched };
+  return fetched;
 }
 
 // Exchange/Office 365 NDRs come from "MicrosoftExchange<hex>@tenant".
 const DSN_SENDER_RX = /^(mailer-daemon|postmaster|mailerdaemon|mdaemon|microsoftexchange[0-9a-f]+)@/i;
-
-function senderAddress(header: string): string {
-  return (header.match(/<([^>]+)>/)?.[1] ?? header).trim().toLowerCase();
-}
 
 /** A recipient in these threads / at these addresses was already marked bounced. */
 async function alreadyBounced(
