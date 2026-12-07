@@ -135,7 +135,7 @@ export default async function ContactsPage({
           className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
         >
           <StatCard
-            label="Pernah reply"
+            label="Pernah membalas"
             value={fmt(stats.replied)}
             icon={MessageCircle}
             tone={stats.replied > 0 ? "emerald" : "default"}
@@ -158,7 +158,7 @@ export default async function ContactsPage({
           className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
         >
           <StatCard
-            label="Bounced"
+            label="Bounce"
             value={fmt(stats.bounced)}
             icon={AlertOctagon}
             tone={stats.bounced > 0 ? "red" : "default"}
@@ -192,7 +192,7 @@ export default async function ContactsPage({
           className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
         >
           <StatCard
-            label="Archived"
+            label="Diarsipkan"
             value={fmt(stats.archived)}
             icon={Archive}
             tone={stats.archived > 0 ? "amber" : "default"}
@@ -248,8 +248,8 @@ export default async function ContactsPage({
           {totalPages > 1 && (
             <div className="mt-4 flex items-center justify-between">
               <p className="text-xs text-muted">
-                Page {page + 1} of {totalPages} ·{" "}
-                {total.toLocaleString("id-ID")} contacts
+                Halaman {page + 1} dari {totalPages} ·{" "}
+                {total.toLocaleString("id-ID")} kontak
               </p>
               <div className="flex gap-2">
                 {page > 0 && (
@@ -258,7 +258,7 @@ export default async function ContactsPage({
                     className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-sunken"
                   >
                     <ChevronLeft className="h-3 w-3" />
-                    Previous
+                    Sebelumnya
                   </Link>
                 )}
                 {page + 1 < totalPages && (
@@ -266,7 +266,7 @@ export default async function ContactsPage({
                     href={`/w/${slug}/contacts?${withPage(sp, page + 1)}`}
                     className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-sunken"
                   >
-                    Next
+                    Berikutnya
                     <ChevronRight className="h-3 w-3" />
                   </Link>
                 )}

@@ -75,7 +75,7 @@ export default async function NewQueuePage({
           description="Lu butuh setidaknya 1 template untuk bikin queue. Buat template dulu, baru balik ke sini."
           action={
             <ButtonLink href={`/w/${slug}/templates/new`}>
-              + New Template
+              + Template baru
             </ButtonLink>
           }
         />
@@ -93,7 +93,7 @@ export default async function NewQueuePage({
         Back to queues
       </Link>
       <PageHeader
-        title="New Queue"
+        title="Antrean baru"
         description={`Setup queue otomatis untuk workspace ${workspace.name}.`}
       />
       <Card className="p-6">

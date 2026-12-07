@@ -152,15 +152,15 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                     checked={allChecked}
                     indeterminate={someChecked}
                     onChange={toggleAll}
-                    aria-label="Select all"
+                    aria-label="Pilih semua"
                   />
                 </th>
-                <th className="px-5 py-3 font-semibold">Name</th>
-                <th className="px-5 py-3 font-semibold">Company</th>
+                <th className="px-5 py-3 font-semibold">Nama</th>
+                <th className="px-5 py-3 font-semibold">Perusahaan</th>
                 <th className="px-5 py-3 font-semibold">Email</th>
-                <th className="px-5 py-3 font-semibold">Stage</th>
-                <th className="px-5 py-3 font-semibold">Tags</th>
-                <th className="px-5 py-3 font-semibold">Last Contacted</th>
+                <th className="px-5 py-3 font-semibold">Tahap</th>
+                <th className="px-5 py-3 font-semibold">Tag</th>
+                <th className="px-5 py-3 font-semibold">Terakhir dihubungi</th>
               </tr>
             </thead>
             <tbody>
@@ -189,7 +189,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                       <CheckboxInput
                         checked={isSel}
                         onChange={() => toggleOne(c.id)}
-                        aria-label={`Select ${c.email}`}
+                        aria-label={`Pilih ${c.email}`}
                       />
                     </td>
                     <td className="px-5 py-3.5">
@@ -255,6 +255,8 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                     <td className="px-5 py-3.5 text-xs text-muted">
                       {lastContacted
                         ? new Date(lastContacted).toLocaleDateString("id-ID", {
+                            weekday: "short",
+                            timeZone: "Asia/Jakarta",
                             day: "numeric",
                             month: "short",
                             year: "numeric",
@@ -294,7 +296,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                   active={mode === "stage"}
                   onClick={() => setMode(mode === "stage" ? null : "stage")}
                   icon={ChevronsUp}
-                  label="Stage"
+                  label="Tahap"
                 />
                 {allSelectedArchived ? (
                   <ActionBtn
@@ -303,7 +305,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                       setMode(mode === "unarchive" ? null : "unarchive")
                     }
                     icon={RotateCcw}
-                    label="Restore"
+                    label="Pulihkan"
                   />
                 ) : (
                   <ActionBtn
@@ -312,7 +314,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                       setMode(mode === "archive" ? null : "archive")
                     }
                     icon={Archive}
-                    label="Archive"
+                    label="Arsipkan"
                   />
                 )}
                 <ActionBtn
@@ -325,7 +327,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                   active={mode === "delete"}
                   onClick={() => setMode(mode === "delete" ? null : "delete")}
                   icon={Trash2}
-                  label="Delete"
+                  label="Hapus"
                   destructive
                 />
                 <button
@@ -334,7 +336,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                   className="ml-1 inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-sunken hover:text-ink"
                 >
                   <X className="h-3 w-3" />
-                  Clear
+                  Batal pilih
                 </button>
               </div>
             </div>
@@ -362,7 +364,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                   ) : (
                     <Check className="h-3 w-3" />
                   )}
-                  Apply ke {ids.length}
+                  Terapkan ke {ids.length}
                 </button>
               </div>
             )}
@@ -401,7 +403,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                   ) : (
                     <Check className="h-3 w-3" />
                   )}
-                  Apply ke {ids.length}
+                  Terapkan ke {ids.length}
                 </button>
               </div>
             )}

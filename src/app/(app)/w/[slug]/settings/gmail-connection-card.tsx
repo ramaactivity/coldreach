@@ -125,6 +125,12 @@ export function GmailConnectionCard({
     });
   }
 
+  const HEALTH_LABEL: Record<string, string> = {
+    healthy: "Sehat",
+    needs_reconnect: "Perlu dihubungkan ulang",
+    warning: "Perlu dicek",
+    blocked: "Diblokir",
+  };
   const healthVariant: "success" | "warning" | "danger" | "secondary" =
     account.health_status === "healthy"
       ? "success"
@@ -160,8 +166,8 @@ export function GmailConnectionCard({
               <p className="truncate text-sm font-semibold text-ink">
                 {account.email}
               </p>
-              <Badge variant={healthVariant} className="capitalize">
-                {account.health_status.replace(/_/g, " ")}
+              <Badge variant={healthVariant}>
+                {HEALTH_LABEL[account.health_status] ?? account.health_status.replace(/_/g, " ")}
               </Badge>
             </div>
             {account.display_name && (

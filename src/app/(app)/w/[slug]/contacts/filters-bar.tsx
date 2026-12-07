@@ -40,12 +40,12 @@ const SEGMENTS: {
   tone: "amber" | "blue" | "red" | "zinc";
 }[] = [
   { value: "never_contacted", label: "Belum dikontak", icon: MailX, tone: "amber" },
-  { value: "replied", label: "Pernah reply", icon: MessageCircle, tone: "blue" },
-  { value: "bounced", label: "Bounced", icon: AlertOctagon, tone: "red" },
+  { value: "replied", label: "Pernah membalas", icon: MessageCircle, tone: "blue" },
+  { value: "bounced", label: "Bounce", icon: AlertOctagon, tone: "red" },
   { value: "stale_30d", label: "Stale 30+ hari", icon: Clock, tone: "zinc" },
   { value: "unverified", label: "Belum diverifikasi", icon: ShieldQuestion, tone: "zinc" },
   { value: "risky", label: "Email berisiko", icon: ShieldAlert, tone: "red" },
-  { value: "archived", label: "Archived", icon: Archive, tone: "zinc" },
+  { value: "archived", label: "Diarsipkan", icon: Archive, tone: "zinc" },
 ];
 
 const SEGMENT_TONE_CLASSES: Record<
@@ -237,7 +237,7 @@ export function FiltersBar({
               stage ? stages.find((s) => s.id === stage)?.color : undefined
             }
           >
-            <SelectItem value="__all__">Semua stage</SelectItem>
+            <SelectItem value="__all__">Semua tahap</SelectItem>
             {stages.map((s) => (
               <SelectItem key={s.id} value={s.id} dotColor={s.color}>
                 {s.name}
@@ -354,7 +354,7 @@ export function FiltersBar({
               setSavingName(null);
             }}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-info transition-colors hover:bg-info-soft"
-            aria-label="Cancel"
+            aria-label="Batal"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -458,7 +458,7 @@ function Chip({
         type="button"
         onClick={onClear}
         className="-mr-1 ml-0.5 rounded-full p-0.5 text-muted transition-colors hover:bg-surface-hover hover:text-ink"
-        aria-label="Clear"
+        aria-label="Hapus filter"
       >
         <X className="h-3 w-3" />
       </button>

@@ -29,6 +29,7 @@ const STATUS: Record<string, { label: string; variant: "neutral" | "success" | "
 const fmt = (iso: string) =>
   new Date(iso).toLocaleString("id-ID", {
     timeZone: "Asia/Jakarta",
+    weekday: "short",
     day: "numeric",
     month: "short",
     hour: "2-digit",

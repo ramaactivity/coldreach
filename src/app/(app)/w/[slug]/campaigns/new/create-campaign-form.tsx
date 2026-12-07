@@ -137,7 +137,7 @@ export function CreateCampaignForm({
             radioName="send_when"
             radioValue="now"
             title="Kirim Sekarang"
-            description="Cron pickup dalam 30 menit ke depan, langsung blast."
+            description="Mulai dikirim dalam 30 menit ke depan."
           />
           <ChoiceCard
             selected={sendWhen === "scheduled"}
@@ -181,8 +181,8 @@ export function CreateCampaignForm({
 
       {/* Rate limit */}
       <div>
-        <FieldLabel htmlFor="daily_target" hint="Max email per cron tick (30 min)">
-          Rate Limit
+        <FieldLabel htmlFor="daily_target" hint="Maksimal email per putaran kirim (tiap 30 menit)">
+          Batas kirim
         </FieldLabel>
         <Input
           id="daily_target"

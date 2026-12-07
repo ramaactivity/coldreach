@@ -118,7 +118,7 @@ export function FollowupSequenceEditor({
             className="inline-flex h-7 items-center gap-1 rounded-md bg-action px-2.5 text-xs font-semibold text-on-action transition-colors hover:bg-action-hover"
           >
             <Plus className="h-3 w-3" />
-            Setup follow-up
+            Atur follow-up
           </button>
         </div>
         <div className="px-5 py-6 text-center">
@@ -174,7 +174,7 @@ export function FollowupSequenceEditor({
         {/* Step 0 = original send (read-only reference) */}
         <SequenceNode
           stepLabel="Email pertama"
-          stepDescription="Original send ke audience"
+          stepDescription="Email pertama ke audiens"
           templateName={primaryTemplateName ?? "—"}
           icon={<Sparkles className="h-3.5 w-3.5 text-success" />}
           isOriginal
@@ -244,7 +244,7 @@ function Header() {
         <Repeat className="h-3.5 w-3.5" />
       </div>
       <h3 className="text-sm font-semibold text-ink">
-        Follow-up Sequence
+        Urutan follow-up
       </h3>
       <span className="text-xs text-muted">
         max 3 step

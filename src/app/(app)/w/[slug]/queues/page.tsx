@@ -22,12 +22,12 @@ export default async function QueuesPage({
   return (
     <div className="mx-auto w-full max-w-7xl px-6 py-8 lg:px-8">
       <PageHeader
-        title="Send Queues"
+        title="Antrean kirim"
         description="Queue otomatis kirim email tiap hari sesuai schedule. Setup sekali, kerja sendiri."
         actions={
           <ButtonLink href={`/w/${slug}/queues/new`}>
             <Plus className="h-4 w-4" />
-            New Queue
+            Antrean baru
           </ButtonLink>
         }
       />
@@ -40,7 +40,7 @@ export default async function QueuesPage({
           action={
             <ButtonLink href={`/w/${slug}/queues/new`}>
               <Plus className="h-4 w-4" />
-              New Queue
+              Antrean baru
             </ButtonLink>
           }
         />

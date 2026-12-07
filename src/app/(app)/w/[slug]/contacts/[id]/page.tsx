@@ -285,21 +285,21 @@ export default async function ContactDetailPage({
       {/* Stats */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <MiniStat
-          label="Sent"
+          label="Terkirim"
           value={workspaceData?.total_emails_sent ?? 0}
         />
         <MiniStat
-          label="Opened"
+          label="Dibuka"
           value={workspaceData?.total_emails_opened ?? 0}
           accent="emerald"
         />
         <MiniStat
-          label="Replies"
+          label="Balasan"
           value={workspaceData?.total_replies ?? 0}
           accent="blue"
         />
         <MiniStat
-          label="Engagement"
+          label="Keterlibatan"
           value={contact.engagement_score}
           accent={
             contact.engagement_score >= 50

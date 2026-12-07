@@ -68,7 +68,7 @@ export default async function NewCampaignPage({
           description="Lu butuh setidaknya 1 template untuk bikin campaign. Buat template dulu, baru balik ke sini."
           action={
             <ButtonLink href={`/w/${slug}/templates/new`}>
-              + New Template
+              + Template baru
             </ButtonLink>
           }
         />
@@ -86,7 +86,7 @@ export default async function NewCampaignPage({
         Back to campaigns
       </Link>
       <PageHeader
-        title="New Campaign"
+        title="Kampanye baru"
         description="One-shot blast — kirim sekarang juga atau jadwalkan di waktu tertentu. Selesai sendiri saat semua kontak sudah dikirim."
       />
       <Card className="p-6">

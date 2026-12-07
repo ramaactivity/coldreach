@@ -35,7 +35,7 @@ export default async function NewTemplatePage({
         Back to templates
       </Link>
       <PageHeader
-        title="New Template"
+        title="Template baru"
         description={`Buat template email untuk workspace ${workspace.name}. Attachment bisa di-upload setelah save.`}
       />
       <Card className="p-6">

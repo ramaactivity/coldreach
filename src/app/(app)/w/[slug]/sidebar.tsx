@@ -107,12 +107,12 @@ export function Sidebar({
 
   const groups: NavGroup[] = [
     {
-      heading: "Overview",
+      heading: "Ringkasan",
       items: [
         { href: `/w/${slug}/dashboard`, label: "Dashboard", icon: LayoutDashboard },
         {
           href: `/w/${slug}/inbox`,
-          label: "Inbox",
+          label: "Kotak masuk",
           icon: Inbox,
           children: [
             { href: `/w/${slug}/inbox`, label: "Belum ditangani" },
@@ -125,7 +125,7 @@ export function Sidebar({
       ],
     },
     {
-      heading: "Outreach",
+      heading: "Kirim email",
       items: [
         {
           href: `/w/${slug}/contacts`,
@@ -134,20 +134,20 @@ export function Sidebar({
           children: [
             { href: `/w/${slug}/contacts`, label: "Semua kontak" },
             { href: `/w/${slug}/contacts/discover`, label: "Cari Lead (Apollo)" },
-            { href: `/w/${slug}/contacts/scrape`, label: "Scrape Website" },
+            { href: `/w/${slug}/contacts/scrape`, label: "Ambil dari website" },
             { href: `/w/${slug}/contacts/companies`, label: "Perusahaan" },
             { href: `/w/${slug}/contacts/duplicates`, label: "Duplikat" },
-            { href: `/w/${slug}/contacts/tags`, label: "Tags" },
+            { href: `/w/${slug}/contacts/tags`, label: "Tag" },
             { href: `/w/${slug}/contacts/import`, label: "Impor CSV" },
           ],
         },
-        { href: `/w/${slug}/templates`, label: "Templates", icon: FileText },
-        { href: `/w/${slug}/queues`, label: "Queues", icon: Send },
+        { href: `/w/${slug}/templates`, label: "Template", icon: FileText },
+        { href: `/w/${slug}/queues`, label: "Antrean kirim", icon: Send },
         { href: `/w/${slug}/sent`, label: "Terkirim", icon: MailCheck },
         ...(workspace.approval_mode
           ? [{ href: `/w/${slug}/drafts`, label: "Draf Hermes", icon: PenLine }]
           : []),
-        { href: `/w/${slug}/campaigns`, label: "Campaigns", icon: Rocket },
+        { href: `/w/${slug}/campaigns`, label: "Kampanye", icon: Rocket },
       ],
     },
   ];

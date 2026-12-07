@@ -24,12 +24,12 @@ export default async function TemplatesPage({
   return (
     <div className="mx-auto w-full max-w-7xl px-6 py-8 lg:px-8">
       <PageHeader
-        title="Templates"
+        title="Template"
         description={`${templates.length} template${templates.length === 1 ? "" : "s"} · workspace-specific (${workspace.name})`}
         actions={
           <ButtonLink href={`/w/${slug}/templates/new`}>
             <Plus className="h-4 w-4" />
-            New Template
+            Template baru
           </ButtonLink>
         }
       />
@@ -42,7 +42,7 @@ export default async function TemplatesPage({
           action={
             <ButtonLink href={`/w/${slug}/templates/new`}>
               <Plus className="h-4 w-4" />
-              New Template
+              Template baru
             </ButtonLink>
           }
         />

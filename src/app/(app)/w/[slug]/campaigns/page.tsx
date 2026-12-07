@@ -39,12 +39,12 @@ export default async function CampaignsPage({
   return (
     <div className="mx-auto w-full max-w-7xl px-6 py-8 lg:px-8">
       <PageHeader
-        title="Campaigns"
+        title="Kampanye"
         description="One-shot blast — kirim sekali ke audience tertentu, lalu selesai. Beda dari Queue yang berulang harian."
         actions={
           <ButtonLink href={`/w/${slug}/campaigns/new`}>
             <Plus className="h-4 w-4" />
-            New Campaign
+            Kampanye baru
           </ButtonLink>
         }
       />
@@ -57,7 +57,7 @@ export default async function CampaignsPage({
           action={
             <ButtonLink href={`/w/${slug}/campaigns/new`}>
               <Plus className="h-4 w-4" />
-              New Campaign
+              Kampanye baru
             </ButtonLink>
           }
         />

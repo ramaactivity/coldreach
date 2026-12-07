@@ -88,7 +88,7 @@ export async function createQueue(
     return {
       fieldErrors: {
         template_ids:
-          "Pilih minimal 1 template email pertama (template follow-up dipasang di Follow-up Sequence).",
+          "Pilih minimal 1 template email pertama (template follow-up dipasang di tab Follow-up).",
       },
     };
   }

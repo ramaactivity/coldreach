@@ -43,7 +43,7 @@ export function DealPanel({
         <h3 className="text-sm font-semibold text-ink">Deal</h3>
         {initialValue && closedAt && (
           <span className="text-xs text-muted">
-            {rupiah(initialValue)} · {new Date(closedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}
+            {rupiah(initialValue)} · {new Date(closedAt).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" })}
           </span>
         )}
       </div>

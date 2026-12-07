@@ -121,7 +121,7 @@ export default async function CampaignDetailPage({
               })}
             </p>
             <p className="mt-0.5 text-xs text-warning-text">
-              Cron pickup tiap 30 menit, akan blast otomatis setelah waktu ini.
+              Dikirim otomatis mulai waktu ini (dicek tiap 30 menit).
             </p>
           </div>
         </div>
