@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import {
-  ExternalLink,
+  Reply,
   CheckCircle2,
   Clock,
   Mail,
@@ -91,9 +91,15 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
   const displayName = item.contact_name ?? item.contact_email;
   const initial = (item.contact_name ?? item.contact_email)[0]?.toUpperCase() ?? "?";
 
-  const gmailUrl = item.gmail_thread_id
-    ? `https://mail.google.com/mail/u/0/#inbox/${item.gmail_thread_id}`
-    : null;
+  // Reply from the mailbox the thread lives in. Gmail's /u/0 is just the first
+  // account signed in to the browser — with 4 sender accounts it often opened
+  // the wrong inbox. SMTP senders have no web thread: fall back to mailto.
+  const replyUrl =
+    item.sender_provider === "gmail" && item.gmail_thread_id && item.sender_email
+      ? `https://mail.google.com/mail/u/${encodeURIComponent(item.sender_email)}/#all/${item.gmail_thread_id}`
+      : `mailto:${item.contact_email}?subject=${encodeURIComponent(
+          item.subject ? (/^re:/i.test(item.subject) ? item.subject : `Re: ${item.subject}`) : "",
+        )}`;
 
   function onStageChange(newId: string) {
     const prev = stageId;
@@ -108,7 +114,7 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
       if (!res.ok) {
         // Roll the dropdown back so it never shows a stage the server rejected.
         setStageId(prev);
-        toast.error("Gagal mengubah stage", { description: res.error });
+        toast.error("Gagal mengubah tahap", { description: res.error });
       }
     });
   }
@@ -116,7 +122,7 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
   function onMarkHandled() {
     startTransition(async () => {
       const res = await markHandled(item.id, slug);
-      if (!res.ok) toast.error("Gagal menandai handled", { description: res.error });
+      if (!res.ok) toast.error("Gagal menandai selesai", { description: res.error });
     });
   }
 
@@ -131,14 +137,14 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
     setShowSnooze(false);
     startTransition(async () => {
       const res = await snoozeReply(item.id, hours, slug);
-      if (!res.ok) toast.error("Gagal snooze", { description: res.error });
+      if (!res.ok) toast.error("Gagal menunda", { description: res.error });
     });
   }
 
   function onUnsnooze() {
     startTransition(async () => {
       const res = await unsnooze(item.id, slug);
-      if (!res.ok) toast.error("Gagal unsnooze", { description: res.error });
+      if (!res.ok) toast.error("Gagal membatalkan tunda", { description: res.error });
     });
   }
 
@@ -187,7 +193,7 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
             {tab === "handled" && item.handled_at && (
               <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-success-text">
                 <CheckCircle2 className="h-2.5 w-2.5" />
-                Handled {formatRelative(item.handled_at)}
+                Selesai {formatRelative(item.handled_at)}
               </span>
             )}
           </div>
@@ -210,7 +216,7 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
             </span>
             <span className="inline-flex items-center gap-1">
               <Clock className="h-3 w-3" />
-              Reply {formatRelative(item.replied_at)}
+              Membalas {formatRelative(item.replied_at)}
             </span>
           </div>
 
@@ -228,7 +234,7 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
                 onValueChange={onStageChange}
                 disabled={pending || stages.length === 0}
                 size="sm"
-                placeholder="Pilih stage"
+                placeholder="Pilih tahap"
                 dotColor={stage?.color}
               >
                 {stages.map((s) => (
@@ -243,22 +249,9 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
             {item.workspace_slug && (
               <a
                 href={`/w/${item.workspace_slug}/contacts/${item.contact_id}`}
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-muted transition-colors hover:bg-surface-sunken hover:text-ink"
+                className="inline-flex h-9 sm:h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-muted transition-colors hover:bg-surface-sunken hover:text-ink"
               >
                 Detail
-              </a>
-            )}
-
-            {/* Open in Gmail */}
-            {gmailUrl && (
-              <a
-                href={gmailUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-muted transition-colors hover:bg-surface-sunken hover:text-ink"
-              >
-                <ExternalLink className="h-3 w-3" />
-                Gmail
               </a>
             )}
 
@@ -272,10 +265,10 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
                     type="button"
                     onClick={() => setShowSnooze((v) => !v)}
                     disabled={pending}
-                    className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-muted transition-colors hover:bg-surface-sunken hover:text-ink"
+                    className="inline-flex h-9 sm:h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-muted transition-colors hover:bg-surface-sunken hover:text-ink"
                   >
                     <AlarmClock className="h-3 w-3" />
-                    Snooze
+                    Tunda
                   </button>
                   {showSnooze && (
                     <div className="absolute right-0 top-full z-20 mt-1 w-36 overflow-hidden rounded-lg border border-border bg-surface py-1 shadow-lg">
@@ -297,16 +290,29 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
                   type="button"
                   onClick={onMarkHandled}
                   disabled={pending}
-                  className="inline-flex h-7 items-center gap-1 rounded-md bg-action px-2.5 text-xs font-semibold text-on-action transition-colors hover:bg-action-hover disabled:opacity-50"
+                  className="inline-flex h-9 sm:h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-sunken disabled:opacity-50"
                 >
                   {pending ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
                   ) : (
                     <CheckCircle2 className="h-3 w-3" />
                   )}
-                  Mark Handled
+                  Tandai selesai
                 </button>
               </>
+            )}
+
+            {tab !== "handled" && (
+              <a
+                href={replyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={item.sender_email ? `Balas dari ${item.sender_email}` : undefined}
+                className="inline-flex h-9 sm:h-7 items-center gap-1 rounded-md bg-action px-3 text-xs font-semibold text-on-action transition-colors hover:bg-action-hover"
+              >
+                <Reply className="h-3 w-3" />
+                Balas
+              </a>
             )}
 
             {tab === "snoozed" && (
@@ -314,10 +320,10 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
                 type="button"
                 onClick={onUnsnooze}
                 disabled={pending}
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-sunken"
+                className="inline-flex h-9 sm:h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-sunken"
               >
                 <RotateCcw className="h-3 w-3" />
-                Unsnooze
+                Batal tunda
               </button>
             )}
 
@@ -326,10 +332,10 @@ export function InboxRow({ item, stages, tab, slug, showWorkspace }: Props) {
                 type="button"
                 onClick={onUnmark}
                 disabled={pending}
-                className="inline-flex h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-sunken"
+                className="inline-flex h-9 sm:h-7 items-center gap-1 rounded-md border border-border bg-surface px-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-sunken"
               >
                 <RotateCcw className="h-3 w-3" />
-                Re-open
+                Buka lagi
               </button>
             )}
           </div>

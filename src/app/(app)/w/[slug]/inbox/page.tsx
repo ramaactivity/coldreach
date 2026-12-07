@@ -9,9 +9,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { InboxRow } from "@/app/(app)/inbox/inbox-row";
 
 const TABS: { value: InboxTab; label: string; icon: typeof Inbox }[] = [
-  { value: "pending", label: "Pending", icon: MessageCircle },
-  { value: "snoozed", label: "Snoozed", icon: AlarmClock },
-  { value: "handled", label: "Handled", icon: CheckCircle2 },
+  { value: "pending", label: "Belum ditangani", icon: MessageCircle },
+  { value: "snoozed", label: "Ditunda", icon: AlarmClock },
+  { value: "handled", label: "Selesai", icon: CheckCircle2 },
 ];
 
 export default async function WorkspaceInboxPage({
@@ -36,8 +36,8 @@ export default async function WorkspaceInboxPage({
   return (
     <div className="mx-auto w-full max-w-7xl px-6 py-8 lg:px-8">
       <PageHeader
-        title="Reply Inbox"
-        description={`Semua balasan untuk ${workspace.name}. Mark Handled biar inbox bersih, atau snooze untuk follow-up nanti.`}
+        title="Kotak masuk balasan"
+        description={`Semua balasan untuk ${workspace.name}. Balas dari tombol Balas, lalu tandai selesai; atau tunda kalau mau ditangani nanti.`}
       />
 
       {/* Tabs */}
@@ -88,8 +88,8 @@ export default async function WorkspaceInboxPage({
             tab === "pending"
               ? "Setiap kali ada kontak yang reply email lu, akan muncul di sini. Sekarang lu udah handle semuanya."
               : tab === "snoozed"
-                ? "Kalau ada reply yang belum bisa lu balas sekarang, klik Snooze di tab Pending untuk balikin nanti."
-                : "Reply yang udah lu Mark Handled akan disimpan di sini sebagai catatan."
+                ? "Kalau ada balasan yang belum bisa lu jawab sekarang, klik Tunda di tab Belum ditangani supaya muncul lagi nanti."
+                : "Balasan yang udah lu tandai selesai disimpan di sini sebagai catatan."
           }
         />
       ) : (

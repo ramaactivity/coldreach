@@ -21,6 +21,10 @@ export type InboxItem = {
   lead_stage_id: string | null;
   reply_classification: string | null;
   reply_snippet: string | null;
+  /** Mailbox the conversation lives in — the reply must be sent from it. */
+  sender_email: string | null;
+  sender_provider: string | null;
+  subject: string | null;
 };
 
 // Pending tab order: hottest first, then newest. A reply that says
@@ -53,6 +57,11 @@ type RawRow = {
   workspace_id: string;
   reply_classification: string | null;
   reply_snippet: string | null;
+  gmail_subject_used: string | null;
+  account:
+    | { email: string; provider: string | null }
+    | Array<{ email: string; provider: string | null }>
+    | null;
   contact:
     | {
         first_name: string | null;
@@ -90,6 +99,7 @@ function fullName(c: { first_name: string | null; last_name: string | null } | n
 
 const SELECT_COLS = `id, contact_id, contact_email, gmail_thread_id, sent_at, replied_at,
    handled_at, snoozed_until, workspace_id, reply_classification, reply_snippet,
+   gmail_subject_used, account:email_accounts(email, provider),
    contact:contacts(first_name, last_name, company, position),
    workspace:workspaces(name, slug, color_theme)`;
 
@@ -133,10 +143,9 @@ export async function getInboxReplies(
   }
 
   const { data, error } = await q.limit(limit);
-  if (error) {
-    console.error("getInboxReplies error:", error);
-    return [];
-  }
+  // Throw so the segment's error.tsx says "gagal" — returning [] here used to
+  // render "Inbox kosong 🎉" during a DB hiccup, hiding real replies.
+  if (error) throw new Error(`getInboxReplies: ${error.message}`);
 
   const rows = (data ?? []) as unknown as RawRow[];
   if (rows.length === 0) return [];
@@ -186,6 +195,9 @@ export async function getInboxReplies(
         stageMap.get(`${r.contact_id}:${r.workspace_id}`) ?? null,
       reply_classification: r.reply_classification,
       reply_snippet: r.reply_snippet,
+      sender_email: unwrap(r.account)?.email ?? null,
+      sender_provider: unwrap(r.account)?.provider ?? null,
+      subject: r.gmail_subject_used,
     };
   });
   if (tab === "pending") {

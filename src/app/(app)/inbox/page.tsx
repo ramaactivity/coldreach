@@ -11,9 +11,9 @@ import { SimpleTopbar } from "@/components/simple-topbar";
 import { InboxRow } from "./inbox-row";
 
 const TABS: { value: InboxTab; label: string; icon: typeof Inbox }[] = [
-  { value: "pending", label: "Pending", icon: MessageCircle },
-  { value: "snoozed", label: "Snoozed", icon: AlarmClock },
-  { value: "handled", label: "Handled", icon: CheckCircle2 },
+  { value: "pending", label: "Belum ditangani", icon: MessageCircle },
+  { value: "snoozed", label: "Ditunda", icon: AlarmClock },
+  { value: "handled", label: "Selesai", icon: CheckCircle2 },
 ];
 
 export default async function GlobalInboxPage({
@@ -43,7 +43,7 @@ export default async function GlobalInboxPage({
       <SimpleTopbar email={user.email ?? ""} />
       <main className="mx-auto w-full max-w-7xl px-6 py-8 lg:px-8">
         <PageHeader
-          title="Reply Inbox"
+          title="Kotak masuk balasan"
           description={`Semua balasan dari ${workspaces.length} workspace, terkonsolidasi di satu tempat.`}
         />
 
@@ -93,10 +93,10 @@ export default async function GlobalInboxPage({
             }
             description={
               tab === "pending"
-                ? "Setiap kali ada kontak yang reply, akan muncul di sini. Lu udah handle semuanya."
+                ? "Setiap balasan dari kontak muncul di sini. Semua udah lu tangani."
                 : tab === "snoozed"
-                  ? "Snooze reply biar dia muncul lagi nanti pada waktunya."
-                  : "Riwayat reply yang udah lu tangani akan disimpan di sini."
+                  ? "Tunda balasan supaya muncul lagi nanti pada waktunya."
+                  : "Riwayat balasan yang udah lu tangani disimpan di sini."
             }
           />
         ) : (
