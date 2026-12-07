@@ -224,7 +224,8 @@ export async function saveApolloPersona(
     netNewOnly: persona.netNewOnly ?? true,
   };
   const idx = personas.findIndex((p) => p.id === id);
-  if (idx >= 0) personas[idx] = next;
+  // Keep fields the UI doesn't edit (employeeRanges, queueWorkspaces).
+  if (idx >= 0) personas[idx] = { ...personas[idx], ...next };
   else personas.push(next);
 
   const res = await writePersonas(supabase, user.id, personas);

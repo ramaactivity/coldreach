@@ -9,7 +9,20 @@ export type ApolloPersona = {
   locations: string;
   keywords: string;
   netNewOnly: boolean;
+  // Optional, set by the auto-sourcer's curated personas (not edited in the UI):
+  employeeRanges?: string[]; // Apollo ranges, e.g. ["51,200","201,500"]
+  queueWorkspaces?: string[]; // workspace slugs whose send queues get the verified leads
 };
+
+// Contact tag per persona, e.g. "apollo:tiska-sekretaris-purchasing", so a
+// queue/segment can target one persona's leads later.
+export function personaTag(p: ApolloPersona): string {
+  const slug = p.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `apollo:${slug || p.id}`;
+}
 
 export function splitList(s: string): string[] {
   return s
@@ -35,5 +48,6 @@ export function personaToCriteria(p: ApolloPersona): ApolloSearchCriteria {
     locations: buildLocations(splitList(p.locations ?? "")),
     keywords: splitList(p.keywords ?? "").join(" "),
     netNewOnly: p.netNewOnly !== false,
+    employeeRanges: p.employeeRanges?.length ? p.employeeRanges : undefined,
   };
 }
