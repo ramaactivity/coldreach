@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, useMemo } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useRouter } from "next/navigation";
 import {
   Tag,
@@ -176,12 +177,7 @@ export function TagManager({
                     : "hover:bg-surface-sunken"
                 }`}
               >
-                <input
-                  type="checkbox"
-                  checked={isSel}
-                  onChange={() => toggleOne(t.tag)}
-                  className="h-4 w-4 cursor-pointer rounded border-border-strong bg-surface text-ink focus:ring-2 "
-                />
+                <Checkbox checked={isSel} onCheckedChange={() => toggleOne(t.tag)} className="cursor-pointer" />
 
                 {isRenaming ? (
                   <div className="flex flex-1 items-center gap-2">

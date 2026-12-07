@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Textarea } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Plus,
   X,
@@ -284,13 +286,11 @@ function FieldRow({
           </div>
 
           <label className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-border bg-surface px-2.5 text-xs text-ink-secondary">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={field.required ?? false}
-              onChange={(e) => onChange({ required: e.target.checked })}
-              className="h-3.5 w-3.5"
+              onCheckedChange={(v) => onChange({ required: v === true })}
             />
-            Required
+            Wajib diisi
           </label>
         </div>
 
@@ -332,9 +332,9 @@ function FieldRow({
           {showOptions && (
             <div className="rounded-md border border-border bg-surface-sunken/60 p-2">
               <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                Options (1 per baris)
+                Pilihan (satu per baris)
               </p>
-              <textarea
+              <Textarea
                 value={(field.options ?? []).join("\n")}
                 onChange={(e) =>
                   onChange({

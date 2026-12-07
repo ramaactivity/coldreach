@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Textarea } from "@/components/ui/input";
 import { Save, Loader2, Check, FileText } from "lucide-react";
 import { updateContactNotes } from "../actions";
 
@@ -72,7 +73,7 @@ export function NotesEditor({
         </div>
       </div>
       <div className="p-3">
-        <textarea
+        <Textarea
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="Catatan internal — riwayat call, preferensi kontak, info dari LinkedIn, dll. Hanya keliatan di workspace ini."

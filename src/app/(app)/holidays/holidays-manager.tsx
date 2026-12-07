@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DatePicker } from "@/components/ui/date-picker";
 import { useRouter } from "next/navigation";
 import {
   CalendarPlus,
@@ -151,7 +153,7 @@ export function HolidaysManager({
         >
           <div>
             <FieldLabel htmlFor="add-date">Tanggal</FieldLabel>
-            <Input id="add-date" type="date" name="date" required />
+            <DatePicker name="date" required />
           </div>
           <div>
             <FieldLabel htmlFor="add-name">Nama libur</FieldLabel>
@@ -166,11 +168,7 @@ export function HolidaysManager({
             Tambah
           </Button>
           <label className="flex cursor-pointer items-center gap-2 text-xs text-muted sm:col-span-3">
-            <input
-              type="checkbox"
-              name="is_cuti_bersama"
-              className="h-3.5 w-3.5 rounded border-border-strong text-ink focus:ring-accent"
-            />
+            <Checkbox name="is_cuti_bersama" value="on" />
             Tandai sebagai cuti bersama
           </label>
         </form>
@@ -238,13 +236,7 @@ export function HolidaysManager({
                 <div className="space-y-3">
                   <div>
                     <FieldLabel htmlFor="edit-date">Tanggal</FieldLabel>
-                    <Input
-                      id="edit-date"
-                      type="date"
-                      name="date"
-                      defaultValue={editing.date}
-                      required
-                    />
+                    <DatePicker name="date" value={editing.date} required />
                   </div>
                   <div>
                     <FieldLabel htmlFor="edit-name">Nama libur</FieldLabel>
@@ -256,12 +248,7 @@ export function HolidaysManager({
                     />
                   </div>
                   <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-                    <input
-                      type="checkbox"
-                      name="is_cuti_bersama"
-                      defaultChecked={editing.is_cuti_bersama}
-                      className="h-3.5 w-3.5 rounded border-border-strong text-ink focus:ring-accent"
-                    />
+                    <Checkbox name="is_cuti_bersama" value="on" defaultChecked={editing.is_cuti_bersama} />
                     Cuti bersama
                   </label>
                 </div>

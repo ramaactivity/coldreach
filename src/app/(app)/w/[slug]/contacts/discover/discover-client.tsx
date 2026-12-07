@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectItem } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast-provider";
-import { useConfirm } from "@/components/ui/dialog";
+import { useConfirm, Dialog, DialogContent, DialogHeader, DialogBody, DialogFooter } from "@/components/ui/dialog";
 import { TagInput } from "./tag-input";
 import { Toggle, CheckBox } from "./toggle";
 import type { ApolloCreditStatus } from "@/lib/apollo-credits";
@@ -55,6 +55,8 @@ export function DiscoverClient({
   const router = useRouter();
   const confirm = useConfirm();
   const [pending, startTransition] = useTransition();
+  // Persona-name dialog (replaces window.prompt). null = closed.
+  const [personaName, setPersonaName] = useState<string | null>(null);
 
   const [titles, setTitles] = useState<string[]>(splitList(presetTitles));
   const [location, setLocation] = useState<string[]>(splitList(presetLocations));
@@ -106,9 +108,9 @@ export function DiscoverClient({
     setKeywords(p.keywords ? splitList(p.keywords) : []);
     setNetNewOnly(p.netNewOnly);
   }
-  function savePersona() {
-    const name = window.prompt("Nama persona (mis. Catering Corporate Bogor):");
-    if (!name?.trim()) return;
+  function savePersona(name: string) {
+    if (!name.trim()) return;
+    setPersonaName(null);
     startTransition(async () => {
       const res = await saveApolloPersona(slug, {
         name: name.trim(),
@@ -332,7 +334,7 @@ export function DiscoverClient({
           </a>
           <span className="ml-auto inline-flex items-center gap-1.5">
             <Input
-              type="number"
+              type="text" inputMode="numeric"
               value={syncVal}
               onChange={(e) => setSyncVal(e.target.value)}
               placeholder="koreksi sisa"
@@ -371,9 +373,39 @@ export function DiscoverClient({
               ))}
             </Select>
           </div>
-          <Button variant="secondary" size="sm" onClick={savePersona} disabled={pending}>
+          <Button variant="secondary" size="sm" onClick={() => setPersonaName("")} disabled={pending}>
             Simpan kriteria ini
           </Button>
+          <Dialog open={personaName !== null} onOpenChange={(o) => !o && setPersonaName(null)}>
+            {personaName !== null && (
+              <DialogContent size="sm">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    savePersona(personaName);
+                  }}
+                >
+                  <DialogHeader title="Simpan kriteria pencarian" description="Beri nama supaya gampang dipakai lagi." />
+                  <DialogBody>
+                    <Input
+                      autoFocus
+                      value={personaName}
+                      onChange={(e) => setPersonaName(e.target.value)}
+                      placeholder="mis. Catering Corporate Bogor"
+                    />
+                  </DialogBody>
+                  <DialogFooter>
+                    <Button type="submit" size="sm" disabled={!personaName.trim()}>
+                      Simpan
+                    </Button>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setPersonaName(null)}>
+                      Batal
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            )}
+          </Dialog>
           {activePersona && (
             <Button
               variant="ghost"
@@ -444,7 +476,7 @@ export function DiscoverClient({
                 Ambil top
               </span>
               <Input
-                type="number"
+                type="text" inputMode="numeric"
                 value={quickN}
                 onChange={(e) => setQuickN(parseInt(e.target.value, 10) || 1)}
                 className="h-7 w-16 text-xs"
@@ -532,7 +564,7 @@ export function DiscoverClient({
             ))}
             <span className="inline-flex items-center overflow-hidden rounded-full border border-border">
               <input
-                type="number"
+                type="text" inputMode="numeric"
                 value={selectN}
                 onChange={(e) =>
                   setSelectN(Math.max(1, parseInt(e.target.value, 10) || 1))

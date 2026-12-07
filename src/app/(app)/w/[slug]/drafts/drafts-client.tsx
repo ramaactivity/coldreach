@@ -91,7 +91,7 @@ export function DraftSettings({
         <label className="text-[12px] text-muted">
           Email baru per hari
           <Input
-            type="number"
+            type="text" inputMode="numeric"
             min={0}
             max={500}
             value={cap}

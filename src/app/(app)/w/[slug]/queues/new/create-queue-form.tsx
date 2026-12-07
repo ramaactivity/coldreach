@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Users, Tag, Sparkles, Check, Shield, Flame } from "lucide-react";
 import {
   FieldLabel,
@@ -78,19 +79,17 @@ export function CreateQueueForm({
                     : "border-border hover:bg-surface-sunken"
                 }`}
               >
-                <input
-                  type="checkbox"
+                <Checkbox
                   name="template_ids"
                   value={t.id}
                   checked={checked}
-                  onChange={(e) =>
+                  onCheckedChange={(v) =>
                     setSelectedTemplates((prev) =>
-                      e.target.checked
+                      v === true
                         ? [...prev, t.id]
                         : prev.filter((id) => id !== t.id),
                     )
                   }
-                  className="h-4 w-4 rounded border-border-strong text-ink focus:ring-accent"
                 />
                 <span className="flex-1 text-sm font-medium text-ink">
                   {t.name}
@@ -202,7 +201,7 @@ export function CreateQueueForm({
             <Input
               id="daily_target"
               name="daily_target"
-              type="number"
+              type="text" inputMode="numeric"
               min={1}
               max={500}
               defaultValue={workspaceDefaults.daily_target}

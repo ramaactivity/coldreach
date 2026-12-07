@@ -44,7 +44,7 @@ export function SmtpConnectForm({ slug }: { slug: string }) {
           </div>
           <div>
             <FieldLabel htmlFor="smtp-port">SMTP port</FieldLabel>
-            <Input id="smtp-port" name="smtp_port" type="number" defaultValue={465} required />
+            <Input id="smtp-port" name="smtp_port" type="text" inputMode="numeric" defaultValue={465} required />
           </div>
           <div>
             <FieldLabel htmlFor="imap-host">IMAP host</FieldLabel>
@@ -52,7 +52,7 @@ export function SmtpConnectForm({ slug }: { slug: string }) {
           </div>
           <div>
             <FieldLabel htmlFor="imap-port">IMAP port</FieldLabel>
-            <Input id="imap-port" name="imap_port" type="number" defaultValue={993} required />
+            <Input id="imap-port" name="imap_port" type="text" inputMode="numeric" defaultValue={993} required />
           </div>
         </div>
 

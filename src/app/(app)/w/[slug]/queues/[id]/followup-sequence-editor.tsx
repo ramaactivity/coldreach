@@ -361,7 +361,7 @@ function FollowupRow({
                 kirim
               </span>
               <input
-                type="number"
+                type="text" inputMode="numeric"
                 min={1}
                 max={60}
                 value={step.after_days}

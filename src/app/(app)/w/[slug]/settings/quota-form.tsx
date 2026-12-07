@@ -74,7 +74,7 @@ export function QuotaForm({
     >
       <div className="flex items-center gap-2">
         <Input
-          type="number"
+          type="text" inputMode="numeric"
           name="daily_quota"
           min={1}
           max={500}

@@ -187,7 +187,7 @@ export function CreateCampaignForm({
         <Input
           id="daily_target"
           name="daily_target"
-          type="number"
+          type="text" inputMode="numeric"
           min={1}
           max={500}
           defaultValue={30}
