@@ -369,6 +369,7 @@ export default async function QueueDetailPage({
         isActive={queue.is_active}
         canSend={!!account && remainingQuota > 0 && stats.pending > 0}
         pendingCount={stats.pending}
+        testMode={!!queue.test_mode}
         lastShuffledAt={queue.last_shuffled_at}
         lastRefilledAt={queue.last_refilled_at}
         audienceType={

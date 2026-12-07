@@ -38,6 +38,7 @@ export function QueueActionsBar({
   isActive,
   canSend,
   pendingCount,
+  testMode,
   lastShuffledAt,
   lastRefilledAt,
   audienceType,
@@ -47,6 +48,7 @@ export function QueueActionsBar({
   isActive: boolean;
   canSend: boolean;
   pendingCount: number;
+  testMode: boolean;
   lastShuffledAt: string | null;
   lastRefilledAt: string | null;
   audienceType: "all" | "tag" | "manual" | string;
@@ -66,7 +68,17 @@ export function QueueActionsBar({
     (_, newValue: boolean) => newValue,
   );
 
-  function handleRun(batchSize: number) {
+  async function handleRun(batchSize: number) {
+    // Outside test mode these go to real prospects — a wrong send is the
+    // negative peak people remember, so ask before anything over one email.
+    if (!testMode && batchSize > 1) {
+      const ok = await confirm({
+        title: `Kirim ${batchSize} email ke kontak asli sekarang?`,
+        description: "Email langsung keluar ke calon klien di antrean ini dan tidak bisa dibatalkan.",
+        confirmLabel: `Kirim ${batchSize} email`,
+      });
+      if (!ok) return;
+    }
     setLastResult(null);
     setRunningBatch(batchSize);
     startTransition(async () => {
@@ -74,16 +86,16 @@ export function QueueActionsBar({
         const res = await runNowAction(slug, queueId, batchSize);
         if ("error" in res && res.error) {
           setResultTone("error");
-          setLastResult(`Error: ${res.error}`);
+          setLastResult(`Gagal: ${res.error}`);
         } else if ("result" in res && res.result) {
           const r = res.result;
-          const parts = [`Attempted ${r.attempted}`, `sent ${r.sent}`];
-          if (r.failed > 0) parts.push(`failed ${r.failed}`);
-          if (r.skipped > 0) parts.push(`skipped ${r.skipped}`);
+          const parts = [`${r.sent} terkirim`];
+          if (r.failed > 0) parts.push(`${r.failed} gagal`);
+          if (r.skipped > 0) parts.push(`${r.skipped} dilewati`);
           setResultTone(r.failed > 0 ? "error" : "success");
           let msg = parts.join(", ");
           if (r.errors.length > 0) {
-            msg += `. Errors: ${r.errors.slice(0, 2).join("; ")}`;
+            msg += `. Alasan: ${r.errors.slice(0, 2).join("; ")}`;
           }
           setLastResult(msg);
         }
@@ -102,10 +114,10 @@ export function QueueActionsBar({
         setShuffleMsg(
           res.reshuffled > 0
             ? `Diacak ulang — ${res.reshuffled.toLocaleString("id-ID")} kontak pending dapat urutan baru.`
-            : "0 kontak pending — gak ada yang di-shuffle. Queue sudah selesai atau semua recipient sudah sent/skipped.",
+            : "Tidak ada kontak yang menunggu, jadi tidak ada yang diacak. Antrean sudah habis terkirim atau dilewati.",
         );
       } else {
-        setShuffleMsg(`Error: ${res.error}`);
+        setShuffleMsg(`Gagal: ${res.error}`);
       }
       router.refresh();
     });
@@ -121,7 +133,7 @@ export function QueueActionsBar({
         : await resumeQueue(slug, queueId);
       if (!res.ok) {
         setResultTone("error");
-        setLastResult(`Error: ${res.error}`);
+        setLastResult(`Gagal: ${res.error}`);
       }
       router.refresh();
     });
@@ -129,10 +141,10 @@ export function QueueActionsBar({
 
   async function handleDelete() {
     const ok = await confirm({
-      title: "Delete queue ini?",
+      title: "Hapus antrean ini?",
       description:
-        "Semua queue_recipients ikut terhapus, tapi email yang udah ke-kirim tetap di Gmail Sent.",
-      confirmLabel: "Delete",
+        "Daftar kontak di antrean ini ikut terhapus. Email yang sudah terkirim tetap ada di folder Terkirim akun email.",
+      confirmLabel: "Hapus",
       destructive: true,
     });
     if (!ok) return;
@@ -142,7 +154,7 @@ export function QueueActionsBar({
       // therefore means failure.
       if (res && !res.ok) {
         setResultTone("error");
-        setLastResult(`Error: ${res.error}`);
+        setLastResult(`Gagal: ${res.error}`);
       }
     });
   }
@@ -153,12 +165,14 @@ export function QueueActionsBar({
         <div className="flex items-center gap-2">
           <Zap className="h-4 w-4 text-warning" />
           <h3 className="text-sm font-semibold text-ink">
-            Kirim sekarang (tes manual)
+            {testMode ? "Kirim sekarang (mode tes)" : "Kirim sekarang ke kontak asli"}
           </h3>
         </div>
         <p className="mt-1 text-xs leading-relaxed text-muted">
-          Untuk tes: kirim langsung tanpa menunggu jadwal otomatis. Kalau
-          lebih dari 1 email, ada jeda 30–90 detik antar email.
+          {testMode
+            ? "Mode tes menyala: email dikirim ke akun email pengirim sendiri (subjek diberi [TEST]), bukan ke calon klien."
+            : "Mode tes mati: email langsung keluar ke calon klien tanpa menunggu jadwal."}{" "}
+          Kalau lebih dari 1 email, ada jeda 30–90 detik antar email.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button
@@ -192,8 +206,8 @@ export function QueueActionsBar({
           <div className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-warning-soft px-2 py-1 text-xs text-warning-text">
             <AlertTriangle className="h-3 w-3" />
             {pendingCount === 0
-              ? "Gak ada pending recipients."
-              : "Quota harian habis atau Gmail belum connected."}
+              ? "Tidak ada kontak yang menunggu dikirim."
+              : "Kuota harian habis atau akun email belum terhubung."}
           </div>
         )}
         {lastResult && (
@@ -235,7 +249,7 @@ export function QueueActionsBar({
             disabled={pending}
             title={
               pendingCount === 0
-                ? "Gak ada pending recipients — RPC tetap jalan tapi 0 row ke-shuffle"
+                ? "Tidak ada kontak yang menunggu untuk diacak"
                 : `${pendingCount.toLocaleString("id-ID")} pending recipients akan dapat urutan acak baru`
             }
           >

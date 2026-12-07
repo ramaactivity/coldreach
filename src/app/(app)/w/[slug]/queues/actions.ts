@@ -205,19 +205,22 @@ export async function createQueue(
       priority:
         data.pool_order === "warm_first" ? (c.engagement_score ?? 0) : 0,
     }));
-    await supabase.from("queue_recipients").insert(batch);
+    const { error: insErr } = await supabase.from("queue_recipients").insert(batch);
+    if (insErr) {
+      // Roll back the queue we just made: it claimed N contacts but held none,
+      // and the user re-submitting created a duplicate queue.
+      await supabase.from("send_queues").delete().eq("id", queue.id);
+      return { error: `Antrean gagal dibuat (daftar kontak tidak tersimpan): ${insErr.message}` };
+    }
   }
   if (deliverableOnly) {
-    const { data: added } = await supabase.rpc("refill_queue", {
+    // An empty deliverable-only queue is still a valid queue: go to its page
+    // (the nightly refill fills it) instead of leaving the user on the form,
+    // where re-submitting made a second queue.
+    await supabase.rpc("refill_queue", {
       p_queue_id: queue.id,
       p_max_add: data.daily_target * 7,
     });
-    if (!added) {
-      return {
-        error:
-          "Queue dibuat, tapi belum ada kontak yang terbukti menerima email. Kirim dari queue lain dulu, lalu refill.",
-      };
-    }
   }
 
   revalidatePath(`/w/${slug}/queues`);

@@ -21,8 +21,10 @@ export function CreateQueueForm({
   tags,
   totalActiveContacts,
   workspaceDefaults,
+  isFirstQueue,
 }: {
   action: (state: CreateQueueState, formData: FormData) => Promise<CreateQueueState>;
+  isFirstQueue: boolean;
   templates: Array<{ id: string; name: string; attachmentCount: number }>;
   tags: string[];
   totalActiveContacts: number;
@@ -217,7 +219,6 @@ export function CreateQueueForm({
             <input
               type="checkbox"
               name="use_ai_opener"
-              defaultChecked
               className="peer h-4 w-4 cursor-pointer appearance-none rounded border border-border-strong bg-surface transition-colors checked:border-action checked:bg-action focus:outline-none focus:ring-[3px] focus:ring-accent-soft"
             />
             <Check className="pointer-events-none absolute left-0.5 top-0.5 h-3 w-3 text-on-action opacity-0 peer-checked:opacity-100" />
@@ -226,12 +227,14 @@ export function CreateQueueForm({
             <div className="flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5 text-warning" />
               <p className="text-sm font-medium text-ink">
-                Pakai AI personalization
+                Pakai pembuka dari AI
               </p>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-muted">
-              Gemini akan generate opener line per kontak (1-2 kalimat
-              berdasarkan company/position). Variable{" "}
+              Gemini menulis kalimat pembuka per kontak (1–2 kalimat dari
+              perusahaan/jabatan). Kuota gratisnya cuma 20 per hari dan dipakai
+              bersama pemilah balasan, jadi biarkan mati kecuali sedang diuji.
+              Variabel{" "}
               <code className="rounded bg-surface-sunken px-1 font-mono text-[11px]">
                 {`{ai_opener}`}
               </code>{" "}
@@ -327,6 +330,7 @@ export function CreateQueueForm({
             <input
               type="checkbox"
               name="test_mode"
+              defaultChecked={isFirstQueue}
               className="peer h-4 w-4 cursor-pointer appearance-none rounded border border-border-strong bg-surface transition-colors checked:border-action checked:bg-action focus:outline-none focus:ring-[3px] focus:ring-accent-soft"
             />
             <Check className="pointer-events-none absolute left-0.5 top-0.5 h-3 w-3 text-on-action opacity-0 peer-checked:opacity-100" />
@@ -335,21 +339,21 @@ export function CreateQueueForm({
             <div className="flex items-center gap-1.5">
               <Shield className="h-3.5 w-3.5 text-info" />
               <p className="text-sm font-medium text-ink">
-                Test mode
+                Mode tes
               </p>
               <span className="rounded-full bg-info-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-info">
-                Safe
+                Aman
               </span>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-              Semua email <strong>redirect ke akun Gmail terhubung</strong> (gak
-              ke kontak asli). Subject prefixed{" "}
+              Semua email <strong>dikirim ke akun email pengirim sendiri</strong>,
+              bukan ke kontak asli. Subjek diberi awalan{" "}
               <code className="rounded bg-info-soft px-1 font-mono text-[10px]">
                 [TEST]
               </code>
-              . Cron auto-runner SKIP queue ini — cuma jalan via &quot;Run Now&quot;
-              manual. Cocok untuk verifikasi audience filter / template /
-              Gmail tanpa risk blast ke real customer.
+. Pengiriman otomatis melewati antrean ini; kirim manual lewat
+              &quot;Kirim sekarang&quot;. Cocok untuk mengecek audiens, template, dan
+              akun email tanpa risiko terkirim ke calon klien.
             </p>
           </div>
         </label>
@@ -363,7 +367,7 @@ export function CreateQueueForm({
 
       <div className="flex justify-end pt-2">
         <Button type="submit" loading={pending} disabled={pending}>
-          {pending ? "Membuat queue..." : "Buat Queue"}
+          {pending ? "Membuat antrean..." : "Buat antrean"}
         </Button>
       </div>
     </form>

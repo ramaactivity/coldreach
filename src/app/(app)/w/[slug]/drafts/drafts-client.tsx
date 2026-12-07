@@ -7,6 +7,8 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Toggle } from "@/components/ui/toggle";
 import { toast } from "@/components/ui/toast-provider";
 import { displayCompany } from "@/lib/template-helpers";
+import { formatDateID } from "@/lib/holidays-id";
+import { useConfirm } from "@/components/ui/dialog";
 import {
   approveDrafts,
   cancelDraft,
@@ -108,6 +110,7 @@ export function DraftSettings({
 
 export function DraftList({ slug, drafts }: { slug: string; drafts: Draft[] }) {
   const [pending, run] = useAction();
+  const confirm = useConfirm();
   const scheduled = drafts[0]?.scheduled;
   return (
     <section className="space-y-3">
@@ -121,7 +124,14 @@ export function DraftList({ slug, drafts }: { slug: string; drafts: Draft[] }) {
           <Button
             size="sm"
             loading={pending}
-            onClick={() => run(() => approveDrafts(slug, null), (r) => `${r.count ?? 0} draf disetujui`)}
+            onClick={async () => {
+              const ok = await confirm({
+                title: `Setujui ${drafts.length} draf sekaligus?`,
+                description: "Semua draf masuk jadwal kirim ke calon klien di jendela kirim berikutnya.",
+                confirmLabel: `Setujui ${drafts.length} draf`,
+              });
+              if (ok) run(() => approveDrafts(slug, null), (r) => `${r.count ?? 0} draf disetujui`);
+            }}
           >
             <Check className="h-4 w-4" />
             Setujui semua
@@ -140,6 +150,7 @@ function DraftCard({ slug, draft }: { slug: string; draft: Draft }) {
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
   const [pending, run] = useAction();
+  const confirm = useConfirm();
 
   return (
     <article className="rounded-lg border border-border bg-surface p-5">
@@ -156,7 +167,7 @@ function DraftCard({ slug, draft }: { slug: string; draft: Draft }) {
           {draft.scheduled && (
             <p className="mt-1 text-[12px] text-muted">
               {draft.scheduledFor
-                ? `Ditunda sampai ${draft.scheduledFor} (cooldown/batas domain)`
+                ? `Ditunda sampai ${formatDateID(draft.scheduledFor)} (jeda antar email atau batas per perusahaan)`
                 : "Terkirim otomatis di jendela kirim berikutnya"}
             </p>
           )}
@@ -181,7 +192,16 @@ function DraftCard({ slug, draft }: { slug: string; draft: Draft }) {
               size="sm"
               variant="destructive"
               disabled={pending}
-              onClick={() => run(() => cancelDraft(slug, draft.id), () => "Draf dibatalkan")}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: "Batalkan draf ini?",
+                  description: `Email ke ${draft.email} tidak akan dikirim.`,
+                  confirmLabel: "Batalkan draf",
+                  cancelLabel: "Kembali",
+                  destructive: true,
+                });
+                if (ok) run(() => cancelDraft(slug, draft.id), () => "Draf dibatalkan");
+              }}
             >
               <X className="h-4 w-4" />
               Batalkan

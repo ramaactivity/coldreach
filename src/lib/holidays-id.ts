@@ -64,6 +64,14 @@ export function isTodayHolidayWIB(): boolean {
   return isIndonesianHoliday(todayWIB());
 }
 
+/** "2026-12-09" → "Rabu, 9 Desember 2026" (dates the owner reads carry the day name). */
+export function formatDateID(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("id-ID", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+  });
+}
+
 /** Add N days to a WIB ISO date string (YYYY-MM-DD). */
 export function addDaysWIB(isoDate: string, days: number): string {
   const [y, m, d] = isoDate.split("-").map(Number);

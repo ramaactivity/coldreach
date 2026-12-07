@@ -44,6 +44,12 @@ export default async function NewQueuePage({
     .is("deleted_at", null)
     .eq("status", "active");
 
+  // First queue of a workspace starts in test mode (sends to our own inbox).
+  const { count: queueCount } = await supabase
+    .from("send_queues")
+    .select("id", { count: "exact", head: true })
+    .eq("workspace_id", workspace.id);
+
   async function action(_prev: CreateQueueState, formData: FormData) {
     "use server";
     const result = await createQueue(slug, _prev, formData);
@@ -93,6 +99,7 @@ export default async function NewQueuePage({
       <Card className="p-6">
         <CreateQueueForm
           action={action}
+          isFirstQueue={(queueCount ?? 0) === 0}
           // Follow-up templates belong in the Follow-up Sequence, not here.
           templates={templates
             .filter((t) => t.category !== "follow-up")

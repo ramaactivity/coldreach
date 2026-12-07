@@ -126,8 +126,8 @@ export function FollowupSequenceEditor({
             Belum ada follow-up.
           </p>
           <p className="mt-1 text-xs text-muted">
-            Cold email tanpa follow-up cuma dapet ~5-10% reply. Tambah 1-3 step
-            biar reply rate naik 2-3×.
+            Banyak balasan baru datang setelah email kedua atau ketiga. Tambah
+            1–3 follow-up; berhenti otomatis begitu kontak membalas.
           </p>
         </div>
       </div>

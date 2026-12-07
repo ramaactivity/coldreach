@@ -206,7 +206,6 @@ export function CreateCampaignForm({
             <input
               type="checkbox"
               name="use_ai_opener"
-              defaultChecked
               className="peer h-4 w-4 cursor-pointer appearance-none rounded border border-border-strong bg-surface transition-colors checked:border-action checked:bg-action focus:outline-none focus:ring-[3px] focus:ring-accent-soft"
             />
             <Check className="pointer-events-none absolute left-0.5 top-0.5 h-3 w-3 text-on-action opacity-0 peer-checked:opacity-100" />
