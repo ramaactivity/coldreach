@@ -102,7 +102,12 @@ export function renderPreview(
   body: string,
   values: Record<string, string>,
 ): string {
-  return body.replace(VARIABLE_REGEX, (_, key) => values[key] ?? `{${key}}`);
+  return (
+    body
+      .replace(VARIABLE_REGEX, (_, key) => values[key] ?? `{${key}}`)
+      // An empty variable leaves "Halo Bapak/Ibu ," — drop the stray space.
+      .replace(/[ \t]+([,.!?])/g, "$1")
+  );
 }
 
 // Short all-caps words that are real acronyms (BCA, BNI, XL, PLN…) — keep

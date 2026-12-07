@@ -119,6 +119,19 @@ function digitsOnly(s: string): string {
   return s.replace(/[^0-9]/g, "");
 }
 
+/**
+ * Miller: "6289611384767" → "+62 896-1138-4767". Numbers already typed with
+ * spaces/dashes ("+62 251 831 9713") are kept as the owner wrote them.
+ */
+export function formatPhone(raw: string): string {
+  const t = raw.trim();
+  if (/[\s-]/.test(t)) return t;
+  const d = digitsOnly(t);
+  const local = d.startsWith("62") ? d.slice(2) : d.startsWith("0") ? d.slice(1) : null;
+  if (!local || !local.startsWith("8") || local.length < 9) return t;
+  return `+62 ${local.slice(0, 3)}-${local.slice(3, 7)}-${local.slice(7)}`;
+}
+
 function waUrl(whatsapp: string): string {
   return `https://wa.me/${digitsOnly(whatsapp)}`;
 }
@@ -264,8 +277,8 @@ export function renderSignatureHtml(
   if (d.phone) {
     barCells.push(
       `<td align="center" valign="middle" style="${barCellStyle}">` +
-        `<a href="tel:${digitsOnly(d.phone)}" style="${barLinkStyle}">` +
-          `<span style="color:#ffffff;margin-right:4px;">☎</span>${esc(d.phone)}` +
+        `<a href="tel:${d.phone.trim().startsWith("0") ? digitsOnly(d.phone) : `+${digitsOnly(d.phone)}`}" style="${barLinkStyle}">` +
+          `<span style="color:#ffffff;margin-right:4px;">☎</span>${esc(formatPhone(d.phone))}` +
         `</a>` +
       `</td>`,
     );
@@ -372,7 +385,7 @@ export function renderSignatureLightHtml(
 
   const contact: string[] = [];
   if (d.email) contact.push(a(`mailto:${d.email}`, d.email));
-  if (d.phone) contact.push(`<span style="color:#6b7280;">${esc(d.phone)}</span>`);
+  if (d.phone) contact.push(`<span style="color:#6b7280;">${esc(formatPhone(d.phone))}</span>`);
   if (contact.length) {
     lines.push(`<div style="margin-top:8px;">${contact.join(sep)}</div>`);
   }
@@ -413,7 +426,7 @@ export function renderSignaturePlain(
   if (d.company) titleParts.push(d.company);
   if (titleParts.length) lines.push(titleParts.join(" — "));
   if (d.email) lines.push(d.email);
-  if (d.phone) lines.push(d.phone);
+  if (d.phone) lines.push(formatPhone(d.phone));
   if (d.whatsapp) lines.push(`WhatsApp: ${waUrl(d.whatsapp)}`);
   if (d.website) lines.push(normalizeWebsiteHref(d.website));
   for (const s of d.socials ?? []) {
