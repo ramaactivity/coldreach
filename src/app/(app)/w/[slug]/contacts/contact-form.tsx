@@ -53,7 +53,7 @@ export function ContactForm({
             <FieldError>{state.fieldErrors?.email}</FieldError>
           </div>
           <div>
-            <FieldLabel htmlFor="phone">Phone</FieldLabel>
+            <FieldLabel htmlFor="phone" hint="HP / WhatsApp / direct">Phone</FieldLabel>
             <Input
               id="phone"
               name="phone"
@@ -130,6 +130,66 @@ export function ContactForm({
               <SelectItem value="medium">Medium</SelectItem>
               <SelectItem value="high">High</SelectItem>
             </Select>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Telepon & sosial media">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <FieldLabel htmlFor="company_phone" hint="nomor kantor / resepsionis">
+              Telepon kantor
+            </FieldLabel>
+            <Input
+              id="company_phone"
+              name="company_phone"
+              defaultValue={initialContact?.company_phone ?? ""}
+              placeholder="+62 21..."
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="city">Kota</FieldLabel>
+            <Input
+              id="city"
+              name="city"
+              defaultValue={initialContact?.city ?? ""}
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="linkedin_url">LinkedIn</FieldLabel>
+            <Input
+              id="linkedin_url"
+              name="linkedin_url"
+              placeholder="https://linkedin.com/in/..."
+              defaultValue={initialContact?.linkedin_url ?? ""}
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="instagram_url">Instagram</FieldLabel>
+            <Input
+              id="instagram_url"
+              name="instagram_url"
+              placeholder="https://instagram.com/..."
+              defaultValue={initialContact?.instagram_url ?? ""}
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="facebook_url">Facebook</FieldLabel>
+            <Input
+              id="facebook_url"
+              name="facebook_url"
+              placeholder="https://facebook.com/..."
+              defaultValue={initialContact?.facebook_url ?? ""}
+            />
+          </div>
+          <div>
+            <FieldLabel htmlFor="twitter_url">Twitter / X</FieldLabel>
+            <Input
+              id="twitter_url"
+              name="twitter_url"
+              placeholder="https://x.com/..."
+              defaultValue={initialContact?.twitter_url ?? ""}
+            />
           </div>
         </div>
       </Section>

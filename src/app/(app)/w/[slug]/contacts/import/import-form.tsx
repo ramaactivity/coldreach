@@ -26,75 +26,18 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectItem } from "@/components/ui/select";
 import { analyzeImport, importContactsChunk } from "./import-actions";
+import { toast } from "sonner";
 import {
   SKIPPED_REASON_LABEL,
+  FIELD_OPTIONS,
+  autoDetect,
+  buildImportRows,
+  type FieldKey,
   type ImportRowWithIndex,
   type AnalysisResult,
   type SkippedDetail,
   type SkippedReason,
 } from "./import-shared";
-
-const FIELD_OPTIONS = [
-  { value: "", label: "— Skip —" },
-  { value: "email", label: "Email (utama) *" },
-  { value: "alt_email", label: "Email (alternate)" },
-  { value: "first_name", label: "First name" },
-  { value: "last_name", label: "Last name" },
-  { value: "company", label: "Company" },
-  { value: "position", label: "Position" },
-  { value: "phone", label: "Phone" },
-  { value: "website", label: "Website" },
-  { value: "notes", label: "Notes" },
-  { value: "tags", label: "Tags (comma-separated)" },
-] as const;
-
-type FieldKey = (typeof FIELD_OPTIONS)[number]["value"];
-
-const FUZZY_MAP: Record<string, FieldKey> = {
-  email: "email",
-  "email address": "email",
-  "email utama": "email",
-  "primary email": "email",
-  recipient: "email",
-  "secondary mail": "alt_email",
-  "secondary email": "alt_email",
-  "alt email": "alt_email",
-  "alternate email": "alt_email",
-  "email 2": "alt_email",
-  "email alternatif": "alt_email",
-  "email kedua": "alt_email",
-  "first name": "first_name",
-  firstname: "first_name",
-  "nama depan": "first_name",
-  nama: "first_name",
-  "last name": "last_name",
-  lastname: "last_name",
-  "nama belakang": "last_name",
-  company: "company",
-  perusahaan: "company",
-  pt: "company",
-  organization: "company",
-  position: "position",
-  jabatan: "position",
-  title: "position",
-  "job title": "position",
-  phone: "phone",
-  "no hp": "phone",
-  telepon: "phone",
-  whatsapp: "phone",
-  website: "website",
-  url: "website",
-  notes: "notes",
-  catatan: "notes",
-  komentar: "notes",
-  tags: "tags",
-  tag: "tags",
-};
-
-function autoDetect(header: string): FieldKey {
-  const normalized = header.trim().toLowerCase().replace(/[_-]/g, " ");
-  return FUZZY_MAP[normalized] ?? "";
-}
 
 const STEPS = ["Upload", "Map", "Preview", "Done"] as const;
 const CHUNK_SIZE = 250;
@@ -105,6 +48,7 @@ type Progress = {
   chunksDone: number;
   chunksTotal: number;
   imported: number;
+  updated: number;
   skipped: number;
   failed: number;
 };
@@ -112,33 +56,6 @@ type Progress = {
 function mappingStorageKey(slug: string, headers: string[]): string {
   const sig = headers.join("|");
   return `coldreach:import-mapping:${slug}:${sig}`;
-}
-
-function buildImportRows(
-  rows: Record<string, string>[],
-  mapping: Record<string, FieldKey>,
-): ImportRowWithIndex[] {
-  return rows.map((row, idx) => {
-    const mapped: ImportRowWithIndex = { rowIndex: idx + 2 }; // +2: header + 1-based
-    const altEmails: string[] = [];
-    for (const [csvHeader, fieldKey] of Object.entries(mapping)) {
-      if (!fieldKey) continue;
-      if (fieldKey === "alt_email") {
-        const cell = row[csvHeader];
-        if (cell) {
-          for (const part of cell.split(/[,;]/)) {
-            const v = part.trim();
-            if (v) altEmails.push(v);
-          }
-        }
-      } else {
-        (mapped as unknown as Record<string, string>)[fieldKey] =
-          row[csvHeader];
-      }
-    }
-    if (altEmails.length > 0) mapped.alt_emails = altEmails;
-    return mapped;
-  });
 }
 
 export function ImportForm({ slug }: { slug: string }) {
@@ -160,6 +77,7 @@ export function ImportForm({ slug }: { slug: string }) {
     chunksDone: 0,
     chunksTotal: 0,
     imported: 0,
+    updated: 0,
     skipped: 0,
     failed: 0,
   });
@@ -244,9 +162,15 @@ export function ImportForm({ slug }: { slug: string }) {
       alt_emails: r.alt_emails,
     }));
     startTransition(async () => {
-      const res = await analyzeImport(slug, analysisRows);
-      setAnalysis(res);
-      setStep("preview");
+      try {
+        const res = await analyzeImport(slug, analysisRows);
+        setAnalysis(res);
+        setStep("preview");
+      } catch (err) {
+        toast.error(
+          `Gagal cek duplikat: ${err instanceof Error ? err.message : "coba lagi"}`,
+        );
+      }
     });
   }
 
@@ -266,12 +190,14 @@ export function ImportForm({ slug }: { slug: string }) {
       chunksDone: 0,
       chunksTotal: totalChunks,
       imported: 0,
+      updated: 0,
       skipped: 0,
       failed: 0,
     });
     setStep("importing");
 
     let imported = 0;
+    let updated = 0;
     let skippedCount = 0;
     let failedCount = 0;
     const skippedAcc: SkippedDetail[] = [];
@@ -284,6 +210,7 @@ export function ImportForm({ slug }: { slug: string }) {
       try {
         const res = await importContactsChunk(slug, chunk, defaultTags);
         imported += res.imported;
+        updated += res.updated ?? 0;
         skippedCount += res.skipped.length;
         failedCount += res.failed;
         skippedAcc.push(...res.skipped);
@@ -298,6 +225,7 @@ export function ImportForm({ slug }: { slug: string }) {
         chunksDone: i + 1,
         chunksTotal: totalChunks,
         imported,
+        updated,
         skipped: skippedCount,
         failed: failedCount,
       });
@@ -373,6 +301,7 @@ export function ImportForm({ slug }: { slug: string }) {
               chunksDone: 0,
               chunksTotal: 0,
               imported: 0,
+              updated: 0,
               skipped: 0,
               failed: 0,
             });
@@ -711,6 +640,13 @@ function PreviewStep({
                   {analysis.skipped.length.toLocaleString("id-ID")} rows akan
                   di-skip
                 </p>
+                {counts.duplicate_primary > 0 && (
+                  <p className="mt-1 text-xs text-warning-text">
+                    Kontak yang sudah ada tidak ditimpa. Hanya kolom yang masih
+                    kosong (telepon, LinkedIn, kota, dll.) yang dilengkapi dari
+                    CSV ini.
+                  </p>
+                )}
                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-warning-text">
                   {(Object.keys(counts) as SkippedReason[]).map((r) =>
                     counts[r] > 0 ? (
@@ -754,8 +690,13 @@ function PreviewStep({
           <ChevronLeft className="h-4 w-4" />
           Edit mapping
         </Button>
-        <Button onClick={onConfirm} disabled={analysis.willImport === 0}>
-          Commit Import ({analysis.willImport.toLocaleString("id-ID")})
+        <Button
+          onClick={onConfirm}
+          disabled={analysis.willImport === 0 && counts.duplicate_primary === 0}
+        >
+          {analysis.willImport === 0
+            ? `Lengkapi kontak lama (${counts.duplicate_primary.toLocaleString("id-ID")})`
+            : `Commit Import (${analysis.willImport.toLocaleString("id-ID")})`}
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
@@ -869,6 +810,8 @@ function DoneStep({
           <p className="mt-1 text-sm text-muted">
             {progress.imported.toLocaleString("id-ID")} kontak baru ditambahkan
             ke database.
+            {progress.updated > 0 &&
+              ` ${progress.updated.toLocaleString("id-ID")} kontak lama dilengkapi (telepon, LinkedIn, dll. yang sebelumnya kosong).`}
           </p>
         </div>
       </div>

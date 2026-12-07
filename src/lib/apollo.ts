@@ -201,6 +201,10 @@ export type ApolloMatch = {
   country: string | null;
   organization_name: string | null;
   organization_website: string | null;
+  // Free with every reveal (no extra credit):
+  twitter_url: string | null;
+  facebook_url: string | null;
+  company_phone: string | null; // org switchboard, not the person's number
 };
 
 // Apollo returns a locked placeholder when an email can't be revealed.
@@ -232,6 +236,13 @@ function normalizeMatch(raw: Record<string, unknown>): ApolloMatch {
     organization_website: org
       ? str(org.website_url) ?? str(org.primary_domain)
       : null,
+    twitter_url: str(raw.twitter_url),
+    facebook_url: str(raw.facebook_url),
+    company_phone: org
+      ? str(org.sanitized_phone) ??
+        str(org.phone) ??
+        str((org.primary_phone as Record<string, unknown> | null)?.sanitized_number)
+      : null,
   };
 }
 
@@ -249,6 +260,9 @@ const EMPTY_MATCH: ApolloMatch = {
   country: null,
   organization_name: null,
   organization_website: null,
+  twitter_url: null,
+  facebook_url: null,
+  company_phone: null,
 };
 
 /**
@@ -328,6 +342,9 @@ export async function apolloBulkEnrichByEmail(
               country: null,
               organization_name: null,
               organization_website: null,
+              twitter_url: null,
+              facebook_url: null,
+              company_phone: null,
             },
       );
     }

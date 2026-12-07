@@ -41,6 +41,11 @@ type Row = {
   apollo_id: string | null;
   alt_emails: string[] | null;
   enriched_at: string | null;
+  linkedin_url: string | null;
+  twitter_url: string | null;
+  facebook_url: string | null;
+  company_phone: string | null;
+  city: string | null;
 };
 
 /**
@@ -65,7 +70,7 @@ export async function bulkEnrichContacts(
   const { data: rowsRaw, error: fetchErr } = await supabase
     .from("contacts")
     .select(
-      "id, email, first_name, last_name, company, position, apollo_id, alt_emails, enriched_at",
+      "id, email, first_name, last_name, company, position, apollo_id, alt_emails, enriched_at, linkedin_url, twitter_url, facebook_url, company_phone, city",
     )
     .eq("user_id", user.id)
     .in("id", contactIds);
@@ -160,6 +165,15 @@ export async function bulkEnrichContacts(
           ? (m!.email_status ?? "unverified")
           : (m?.email_status ?? "not_found");
         risky++;
+      }
+
+      // Free extras on any match: fill only what's still empty, never overwrite.
+      if (m?.id) {
+        if (!c.linkedin_url && m.linkedin_url) update.linkedin_url = m.linkedin_url;
+        if (!c.twitter_url && m.twitter_url) update.twitter_url = m.twitter_url;
+        if (!c.facebook_url && m.facebook_url) update.facebook_url = m.facebook_url;
+        if (!c.company_phone && m.company_phone) update.company_phone = m.company_phone;
+        if (!c.city && m.city) update.city = m.city;
       }
 
       await supabase.from("contacts").update(update).eq("id", c.id);

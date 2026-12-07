@@ -14,6 +14,12 @@ const ContactSchema = z.object({
   company: z.string().optional(),
   position: z.string().optional(),
   phone: z.string().optional(),
+  company_phone: z.string().optional(),
+  linkedin_url: z.string().optional(),
+  instagram_url: z.string().optional(),
+  facebook_url: z.string().optional(),
+  twitter_url: z.string().optional(),
+  city: z.string().optional(),
   website: z.string().optional(),
   notes: z.string().optional(),
   tags: z.string().optional(), // comma-separated

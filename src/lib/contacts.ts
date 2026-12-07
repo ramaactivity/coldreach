@@ -11,6 +11,12 @@ export type Contact = {
   company: string | null;
   position: string | null;
   phone: string | null;
+  company_phone: string | null;
+  linkedin_url: string | null;
+  instagram_url: string | null;
+  facebook_url: string | null;
+  twitter_url: string | null;
+  city: string | null;
   website: string | null;
   notes: string | null;
   custom_fields: Record<string, unknown>;
@@ -123,7 +129,8 @@ export async function listContacts(
     .select(
       `
       id, user_id, email, alt_emails, first_name, last_name, company, position,
-      phone, website, notes, custom_fields, tags, status, source, priority,
+      phone, company_phone, linkedin_url, instagram_url, facebook_url,
+      twitter_url, city, website, notes, custom_fields, tags, status, source, priority,
       total_emails_sent_all_workspaces, total_opens_all_workspaces,
       total_replies_all_workspaces, last_contacted_at_any, last_engaged_at,
       engagement_score, bounce_count, last_bounce_at, last_bounce_type,
@@ -271,6 +278,12 @@ export type ContactForExport = {
   company: string | null;
   position: string | null;
   phone: string | null;
+  company_phone: string | null;
+  linkedin_url: string | null;
+  instagram_url: string | null;
+  facebook_url: string | null;
+  twitter_url: string | null;
+  city: string | null;
   website: string | null;
   notes: string | null;
   tags: string[];
@@ -303,6 +316,7 @@ export async function listAllContactsForExport(
     .from("contacts")
     .select(
       `email, alt_emails, first_name, last_name, company, position, phone,
+       company_phone, linkedin_url, instagram_url, facebook_url, twitter_url, city,
        website, notes, tags, status, priority, source, created_at,
        workspace_data:contact_workspace_data${cwdJoinFor(filter)}(
          lead_stage_id, workspace_notes, total_emails_sent,

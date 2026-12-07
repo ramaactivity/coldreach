@@ -98,6 +98,11 @@ export async function importApolloIds(
       company: m.organization_name,
       position: m.title,
       website: m.organization_website,
+      linkedin_url: m.linkedin_url,
+      twitter_url: m.twitter_url,
+      facebook_url: m.facebook_url,
+      company_phone: m.company_phone,
+      city: m.city,
       tags: ["apollo", ...(opts.tags ?? [])],
       source: "apollo",
       // Same columns the enrichment flow (0028) fills, so these leads count

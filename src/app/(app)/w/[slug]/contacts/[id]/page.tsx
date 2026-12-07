@@ -9,6 +9,10 @@ import {
   AlertTriangle,
   ShieldCheck,
   ShieldAlert,
+  Phone,
+  MessageCircle,
+  MapPin,
+  ExternalLink,
 } from "lucide-react";
 import { getWorkspaceBySlug } from "@/lib/workspaces";
 import { getContactById } from "@/lib/contacts";
@@ -32,6 +36,13 @@ import { AltEmailsPanel } from "./alt-emails-panel";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+
+// "0812-3456-7890" / "+62 812…" → https://wa.me/628123456789
+function waLink(phone: string): string {
+  let d = phone.replace(/\D/g, "");
+  if (d.startsWith("0")) d = "62" + d.slice(1);
+  return `https://wa.me/${d}`;
+}
 
 export default async function ContactDetailPage({
   params,
@@ -139,6 +150,55 @@ export default async function ContactDetailPage({
                 <Building2 className="h-3.5 w-3.5" />
                 {contact.company}
               </span>
+            )}
+            {contact.phone && (
+              <a
+                href={waLink(contact.phone)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 hover:text-ink"
+                title="Buka di WhatsApp"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                {contact.phone}
+              </a>
+            )}
+            {contact.company_phone && (
+              <a
+                href={`tel:${contact.company_phone.replace(/[^\d+]/g, "")}`}
+                className="inline-flex items-center gap-1.5 hover:text-ink"
+                title="Telepon kantor"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                {contact.company_phone}
+              </a>
+            )}
+            {contact.city && (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5" />
+                {contact.city}
+              </span>
+            )}
+            {(
+              [
+                ["LinkedIn", contact.linkedin_url],
+                ["Instagram", contact.instagram_url],
+                ["Facebook", contact.facebook_url],
+                ["Twitter / X", contact.twitter_url],
+              ] as const
+            ).map(([label, url]) =>
+              url ? (
+                <a
+                  key={label}
+                  href={/^https?:\/\//i.test(url) ? url : `https://${url}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 hover:text-ink"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  {label}
+                </a>
+              ) : null,
             )}
             {contact.email_verified_at ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success-text">

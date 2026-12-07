@@ -15,6 +15,44 @@ import type {
 
 const EmailSchema = z.string().email();
 
+// Optional profile fields. On a new contact they're inserted; on an existing
+// one (same primary email) they only fill what's still empty — re-importing
+// an Apollo export enriches old contacts without overwriting anything.
+const FILLABLE = [
+  "phone",
+  "company_phone",
+  "linkedin_url",
+  "instagram_url",
+  "facebook_url",
+  "twitter_url",
+  "city",
+  "website",
+  "position",
+  "company",
+  "apollo_id",
+] as const;
+
+function fillable(row: ImportRowWithIndex): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of FILLABLE) {
+    const v = row[k]?.trim();
+    if (v) out[k] = v;
+  }
+  return out;
+}
+
+// Apollo "Email Status" (Verified / Unverified / Extrapolated / …).
+function apolloStatusFields(row: ImportRowWithIndex): Record<string, unknown> {
+  const st = row.email_status?.trim().toLowerCase();
+  if (!st) return {};
+  const now = new Date().toISOString();
+  return {
+    email_status: st,
+    enriched_at: now,
+    email_verified_at: st === "verified" ? now : null,
+  };
+}
+
 type EmailIndex = {
   primaries: Map<string, string>;
   altsToContact: Map<string, string>;
@@ -22,26 +60,51 @@ type EmailIndex = {
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
+// Look up only the emails present in this CSV/chunk. Loading every contact
+// and indexing it in JS silently stopped at PostgREST's 1,000-row cap, so
+// with 27k+ contacts most existing ones were reported as "new".
 async function loadExistingEmailIndex(
   supabase: Supabase,
   userId: string,
+  rows: Array<{ email?: string; alt_emails?: string[] }>,
 ): Promise<EmailIndex> {
-  const { data } = await supabase
-    .from("contacts")
-    .select("id, email, alt_emails")
-    .eq("user_id", userId)
-    .is("deleted_at", null);
-
+  const emails = Array.from(
+    new Set(
+      rows
+        .flatMap((r) => [r.email ?? "", ...(r.alt_emails ?? [])])
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  );
   const primaries = new Map<string, string>();
   const altsToContact = new Map<string, string>();
-  for (const r of (data ?? []) as Array<{
-    id: string;
-    email: string;
-    alt_emails: string[] | null;
-  }>) {
-    primaries.set(r.email.toLowerCase(), r.id);
-    for (const a of r.alt_emails ?? []) {
-      altsToContact.set(a.toLowerCase(), r.id);
+  const BATCH = 200;
+  for (let i = 0; i < emails.length; i += BATCH) {
+    const batch = emails.slice(i, i + BATCH);
+    const [prim, alts] = await Promise.all([
+      supabase
+        .from("contacts")
+        .select("id, email")
+        .eq("user_id", userId)
+        .is("deleted_at", null)
+        .in("email", batch),
+      supabase
+        .from("contacts")
+        .select("id, alt_emails")
+        .eq("user_id", userId)
+        .is("deleted_at", null)
+        .overlaps("alt_emails", batch),
+    ]);
+    if (prim.error) throw new Error(prim.error.message);
+    if (alts.error) throw new Error(alts.error.message);
+    for (const r of (prim.data ?? []) as Array<{ id: string; email: string }>) {
+      primaries.set(r.email.toLowerCase(), r.id);
+    }
+    for (const r of (alts.data ?? []) as Array<{
+      id: string;
+      alt_emails: string[] | null;
+    }>) {
+      for (const a of r.alt_emails ?? []) altsToContact.set(a.toLowerCase(), r.id);
     }
   }
   return { primaries, altsToContact };
@@ -72,6 +135,7 @@ export async function analyzeImport(
   const { primaries, altsToContact } = await loadExistingEmailIndex(
     supabase,
     user.id,
+    rows,
   );
 
   const seenInCsv = new Set<string>();
@@ -127,6 +191,7 @@ export async function importContactsChunk(
   if (!workspace) {
     return {
       imported: 0,
+      updated: 0,
       skipped: [],
       failed: rows.length,
       errors: ["Workspace not found"],
@@ -136,12 +201,14 @@ export async function importContactsChunk(
   const { primaries, altsToContact } = await loadExistingEmailIndex(
     supabase,
     user.id,
+    rows,
   );
 
   const skipped: SkippedDetail[] = [];
   const seenInChunk = new Set<string>();
   type ToInsert = { rowIndex: number; record: Record<string, unknown> };
   const toInsert: ToInsert[] = [];
+  const toFill: Array<{ contactId: string; fields: Record<string, string> }> = [];
 
   for (const row of rows) {
     const raw = row.email?.trim().toLowerCase() ?? "";
@@ -160,6 +227,10 @@ export async function importContactsChunk(
     seenInChunk.add(raw);
     if (primaries.has(raw)) {
       skipped.push({ rowIndex: row.rowIndex, email: raw, reason: "duplicate_primary" });
+      const fields = fillable(row);
+      if (Object.keys(fields).length > 0) {
+        toFill.push({ contactId: primaries.get(raw)!, fields });
+      }
       continue;
     }
     if (altsToContact.has(raw)) {
@@ -205,14 +276,18 @@ export async function importContactsChunk(
         phone: row.phone?.trim() || null,
         website: row.website?.trim() || null,
         notes: row.notes?.trim() || null,
+        ...fillable(row),
+        ...apolloStatusFields(row),
         tags: Array.from(new Set(tags)),
         source: "csv_import",
       },
     });
   }
 
+  const updated = await fillExisting(supabase, user.id, toFill);
+
   if (toInsert.length === 0) {
-    return { imported: 0, skipped, failed: 0, errors: [] };
+    return { imported: 0, updated, skipped, failed: 0, errors: [] };
   }
 
   let imported = 0;
@@ -261,5 +336,47 @@ export async function importContactsChunk(
 
   revalidatePath(`/w/${slug}/contacts`);
 
-  return { imported, skipped, failed, errors };
+  return { imported, updated, skipped, failed, errors };
+}
+
+/** Fill only the empty columns of existing contacts. Returns rows changed. */
+async function fillExisting(
+  supabase: Supabase,
+  userId: string,
+  items: Array<{ contactId: string; fields: Record<string, string> }>,
+): Promise<number> {
+  if (items.length === 0) return 0;
+  const { data } = await supabase
+    .from("contacts")
+    .select(["id", ...FILLABLE].join(", "))
+    .eq("user_id", userId)
+    .in(
+      "id",
+      items.map((i) => i.contactId),
+    );
+  const current = new Map(
+    ((data ?? []) as unknown as Array<Record<string, string | null>>).map((r) => [
+      r.id as string,
+      r,
+    ]),
+  );
+  let changed = 0;
+  await Promise.all(
+    items.map(async ({ contactId, fields }) => {
+      const cur = current.get(contactId);
+      if (!cur) return;
+      const patch: Record<string, string> = {};
+      for (const [k, v] of Object.entries(fields)) {
+        if (!cur[k]?.trim()) patch[k] = v;
+      }
+      if (Object.keys(patch).length === 0) return;
+      const { error } = await supabase
+        .from("contacts")
+        .update(patch)
+        .eq("id", contactId)
+        .eq("user_id", userId);
+      if (!error) changed++;
+    }),
+  );
+  return changed;
 }
