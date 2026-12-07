@@ -288,7 +288,7 @@ export function renderSignatureHtml(
       `<td align="center" valign="middle" style="${barCellStyle}">` +
         `<a href="${esc(waUrl(d.whatsapp))}" style="${barLinkStyle}">` +
           `<img src="${brandIconPng("whatsapp", "ffffff", 36)}" alt="" width="11" height="11" style="display:inline-block;vertical-align:-1px;margin-right:5px;border:0;">` +
-          `${esc(d.whatsapp)}` +
+          `${esc(formatPhone(d.whatsapp))}` +
         `</a>` +
       `</td>`,
     );
@@ -386,13 +386,14 @@ export function renderSignatureLightHtml(
   const contact: string[] = [];
   if (d.email) contact.push(a(`mailto:${d.email}`, d.email));
   if (d.phone) contact.push(`<span style="color:#6b7280;">${esc(formatPhone(d.phone))}</span>`);
+  // Fitts/Jakob: show the WA number itself (prospects copy it into WhatsApp), linked to wa.me.
+  if (d.whatsapp) contact.push(`WA ${a(waUrl(d.whatsapp), formatPhone(d.whatsapp))}`);
   if (contact.length) {
     lines.push(`<div style="margin-top:8px;">${contact.join(sep)}</div>`);
   }
 
   const links: string[] = [];
   if (d.website) links.push(a(normalizeWebsiteHref(d.website), websiteDisplay(d.website)));
-  if (d.whatsapp) links.push(a(waUrl(d.whatsapp), "WhatsApp"));
   for (const s of d.socials ?? []) {
     if (!s.url?.trim()) continue;
     links.push(a(normalizeWebsiteHref(s.url), socialMeta(s.platform).label));
@@ -427,7 +428,7 @@ export function renderSignaturePlain(
   if (titleParts.length) lines.push(titleParts.join(" — "));
   if (d.email) lines.push(d.email);
   if (d.phone) lines.push(formatPhone(d.phone));
-  if (d.whatsapp) lines.push(`WhatsApp: ${waUrl(d.whatsapp)}`);
+  if (d.whatsapp) lines.push(`WhatsApp: ${formatPhone(d.whatsapp)} (${waUrl(d.whatsapp)})`);
   if (d.website) lines.push(normalizeWebsiteHref(d.website));
   for (const s of d.socials ?? []) {
     if (!s.url?.trim()) continue;
