@@ -17,6 +17,8 @@ export function Checkbox({
     <RCheckbox.Root
       className={cn(
         "grid size-4 shrink-0 place-items-center rounded-sm border border-border-strong bg-surface text-on-action outline-none transition-colors",
+        // Fitts: 16px box, ≥44px touch target on coarse pointers.
+        "relative pointer-coarse:before:absolute pointer-coarse:before:-inset-3.5 pointer-coarse:before:content-['']",
         "data-[state=checked]:border-action data-[state=checked]:bg-action",
         "data-[state=indeterminate]:border-action data-[state=indeterminate]:bg-action",
         "disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:opacity-50",

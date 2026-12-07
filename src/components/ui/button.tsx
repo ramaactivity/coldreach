@@ -13,7 +13,9 @@ import { cn } from "@/lib/utils";
 const button = cva(
   "inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap select-none " +
     "transition-colors disabled:pointer-events-none disabled:bg-surface-sunken disabled:text-faint " +
-    "disabled:border disabled:border-border",
+    "disabled:border disabled:border-border" +
+    // Fitts: on touch screens the hit area grows to ≥44px without changing layout.
+    " relative pointer-coarse:before:absolute pointer-coarse:before:-inset-1.5 pointer-coarse:before:content-['']",
   {
     variants: {
       variant: {

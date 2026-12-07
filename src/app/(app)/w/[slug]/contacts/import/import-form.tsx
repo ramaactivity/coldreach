@@ -338,6 +338,14 @@ function UploadStep({
       </div>
 
       <label
+        // The copy promised drag-and-drop but nothing handled a drop, so the
+        // browser opened the CSV and left the app.
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          const file = e.dataTransfer.files?.[0];
+          if (file) onFile(file);
+        }}
         className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-12 text-center transition-all ${
           parseError
             ? "border-danger bg-danger-soft"
@@ -357,10 +365,10 @@ function UploadStep({
           <Upload className="h-6 w-6 text-muted" />
         </div>
         <p className="text-base font-semibold text-ink">
-          Click untuk pilih CSV file
+          Klik untuk memilih file CSV
         </p>
         <p className="mt-1 text-xs text-muted">
-          atau drag and drop · Max 10MB
+          atau tarik file ke sini · maks. 10 MB
         </p>
       </label>
 
@@ -696,7 +704,7 @@ function PreviewStep({
         >
           {analysis.willImport === 0
             ? `Lengkapi kontak lama (${counts.duplicate_primary.toLocaleString("id-ID")})`
-            : `Commit Import (${analysis.willImport.toLocaleString("id-ID")})`}
+            : `Impor ${analysis.willImport.toLocaleString("id-ID")} kontak`}
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
@@ -743,20 +751,20 @@ function ImportingStep({
       </div>
 
       <div className="grid grid-cols-3 gap-3">
-        <KPI label="Imported" value={progress.imported} tone="emerald" />
-        <KPI label="Skipped" value={progress.skipped} tone="amber" />
-        <KPI label="Failed" value={progress.failed} tone="red" />
+        <KPI label="Masuk" value={progress.imported} tone="emerald" />
+        <KPI label="Dilewati" value={progress.skipped} tone="amber" />
+        <KPI label="Gagal" value={progress.failed} tone="red" />
       </div>
 
       <div className="mt-6 flex justify-end">
         <Button variant="secondary" size="sm" onClick={onCancel}>
-          Cancel sisa batch
+          Batalkan sisa
         </Button>
       </div>
 
       <p className="mt-4 text-xs leading-relaxed text-muted">
-        Jangan tutup tab ini sampai selesai. Cancel akan stop import setelah
-        batch yang sedang jalan, batch sebelumnya tetap tersimpan.
+        Jangan tutup tab ini sampai selesai. Batalkan menghentikan impor setelah
+        bagian yang sedang berjalan; bagian sebelumnya tetap tersimpan.
       </p>
     </Card>
   );
@@ -776,6 +784,18 @@ function DoneStep({
   onAgain: () => void;
 }) {
   const [showSkipped, setShowSkipped] = useState(false);
+  // Peak-End: the closing screen must tell the truth — it used to say a green
+  // "Import Selesai" after a cancel or when every row failed.
+  const cancelled = progress.chunksDone < progress.chunksTotal;
+  const nothingSaved = progress.imported === 0 && progress.updated === 0;
+  const outcome =
+    nothingSaved && progress.failed > 0
+      ? { title: "Impor gagal", Icon: XCircle, box: "bg-danger-soft ring-danger-soft", icon: "text-danger" }
+      : cancelled
+        ? { title: "Impor dibatalkan", Icon: AlertTriangle, box: "bg-warning-soft ring-warning-soft", icon: "text-warning" }
+        : progress.failed > 0
+          ? { title: "Impor selesai, sebagian gagal", Icon: AlertTriangle, box: "bg-warning-soft ring-warning-soft", icon: "text-warning" }
+          : { title: "Impor selesai", Icon: CheckCircle2, box: "bg-success-soft ring-success-soft", icon: "text-success" };
 
   function downloadSkipped() {
     const csv = [
@@ -800,16 +820,17 @@ function DoneStep({
   return (
     <Card className="p-8">
       <div className="mb-6 flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-success-soft ring-1 ring-success-soft">
-          <CheckCircle2 className="h-5 w-5 text-success" />
+        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ring-1 ${outcome.box}`}>
+          <outcome.Icon className={`h-5 w-5 ${outcome.icon}`} />
         </div>
         <div>
           <h2 className="text-lg font-semibold text-ink">
-            Import Selesai
+            {outcome.title}
           </h2>
           <p className="mt-1 text-sm text-muted">
-            {progress.imported.toLocaleString("id-ID")} kontak baru ditambahkan
-            ke database.
+            {cancelled &&
+              `Berhenti setelah ${progress.chunksDone.toLocaleString("id-ID")} dari ${progress.chunksTotal.toLocaleString("id-ID")} bagian; bagian yang sudah masuk tetap tersimpan. `}
+            {progress.imported.toLocaleString("id-ID")} kontak baru ditambahkan.
             {progress.updated > 0 &&
               ` ${progress.updated.toLocaleString("id-ID")} kontak lama dilengkapi (telepon, LinkedIn, dll. yang sebelumnya kosong).`}
           </p>
@@ -824,7 +845,7 @@ function DoneStep({
 
       {errors.length > 0 && (
         <div className="mb-4 rounded-lg border border-danger-soft bg-danger-soft p-3 text-xs text-danger-text">
-          <p className="mb-1 font-medium">Errors:</p>
+          <p className="mb-1 font-medium">Penyebab gagal:</p>
           <ul className="list-disc space-y-0.5 pl-4">
             {errors.map((e, i) => (
               <li key={i}>{e}</li>
@@ -837,12 +858,12 @@ function DoneStep({
         <div className="mb-4 rounded-lg border border-warning-soft/80 bg-warning-soft/50">
           <div className="flex items-center justify-between gap-2 px-4 py-3">
             <p className="text-sm font-medium text-warning-text">
-              {skipped.length.toLocaleString("id-ID")} rows di-skip — lihat
-              alasan biar bisa di-cleanup di CSV
+              {skipped.length.toLocaleString("id-ID")} baris dilewati — lihat
+              alasannya supaya bisa dirapikan di CSV
             </p>
             <Button variant="secondary" size="sm" onClick={downloadSkipped}>
               <FileText className="h-3 w-3" />
-              Download CSV
+              Unduh CSV
             </Button>
           </div>
           <button
@@ -867,9 +888,9 @@ function DoneStep({
       )}
 
       <div className="flex flex-wrap gap-2">
-        <ButtonLink href={`/w/${slug}/contacts`}>Lihat Contacts</ButtonLink>
+        <ButtonLink href={`/w/${slug}/contacts`}>Lihat kontak</ButtonLink>
         <ButtonLink href={`/w/${slug}/contacts/duplicates`} variant="secondary">
-          Cek Duplikat di DB
+          Cek kontak dobel
         </ButtonLink>
         <Button variant="ghost" onClick={onAgain}>
           Import Lagi

@@ -2,6 +2,7 @@
 
 import { useState, useTransition, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Tag as TagIcon,
   Trash2,
@@ -18,6 +19,7 @@ import {
 import type { ContactWithWorkspaceData } from "@/lib/contacts";
 import type { PipelineStage } from "@/lib/workspace-constants";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectItem } from "@/components/ui/select";
 import {
   bulkAddTags,
@@ -44,6 +46,7 @@ type Mode =
   | "enrich";
 
 export function ContactsTable({ slug, contacts, stages }: Props) {
+  const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [mode, setMode] = useState<Mode>(null);
   const [tagInput, setTagInput] = useState("");
@@ -173,13 +176,16 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                 return (
                   <tr
                     key={c.id}
-                    className={`group border-b border-border transition-colors last:border-0 ${
+                    // Jakob: the whole row opens the contact, like Gmail/any CRM.
+                    // The name stays a real Link for keyboard and new-tab use.
+                    onClick={() => router.push(`/w/${slug}/contacts/${c.id}`)}
+                    className={`group cursor-pointer border-b border-border transition-colors last:border-0 ${
                       isSel
                         ? "border-l-2 border-l-accent bg-accent-soft"
                         : "hover:bg-surface-hover"
                     }`}
                   >
-                    <td className="px-5 py-3.5">
+                    <td className="px-5 py-3.5" onClick={(e) => e.stopPropagation()}>
                       <CheckboxInput
                         checked={isSel}
                         onChange={() => toggleOne(c.id)}
@@ -189,6 +195,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                     <td className="px-5 py-3.5">
                       <Link
                         href={`/w/${slug}/contacts/${c.id}`}
+                        onClick={(e) => e.stopPropagation()}
                         className="block min-w-0"
                       >
                         <div className="font-medium text-ink transition-colors group-hover:text-ink">
@@ -266,7 +273,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
       {selected.size > 0 && (
         <div className="fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
           <div className="pointer-events-auto w-full max-w-3xl overflow-hidden rounded-lg border border-border bg-surface shadow-[var(--shadow-lg)]">
-            <div className="flex items-center gap-3 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3">
               <div className="flex items-center gap-2">
                 <span className="inline-flex h-7 min-w-[1.75rem] items-center justify-center rounded-full bg-action px-2 text-xs font-semibold tabular text-on-action">
                   {selected.size}
@@ -276,7 +283,7 @@ export function ContactsTable({ slug, contacts, stages }: Props) {
                 </span>
               </div>
 
-              <div className="ml-auto flex items-center gap-1.5">
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
                 <ActionBtn
                   active={mode === "tag"}
                   onClick={() => setMode(mode === "tag" ? null : "tag")}
@@ -586,17 +593,13 @@ function CheckboxInput({
   checked: boolean;
   indeterminate?: boolean;
   onChange: () => void;
-} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "onChange" | "type" | "checked">) {
+} & { "aria-label"?: string }) {
   return (
-    <input
-      type="checkbox"
-      checked={checked}
-      ref={(el) => {
-        if (el) el.indeterminate = !checked && Boolean(indeterminate);
-      }}
-      onChange={onChange}
+    <Checkbox
+      checked={checked ? true : indeterminate ? "indeterminate" : false}
+      onCheckedChange={onChange}
       onClick={(e) => e.stopPropagation()}
-      className="size-4 cursor-pointer rounded-sm border-border-strong accent-action"
+      className="cursor-pointer"
       {...rest}
     />
   );
