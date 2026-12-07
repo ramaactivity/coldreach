@@ -479,8 +479,9 @@ export async function pollBouncesForAccount(
         user_id: account.user_id,
         activity_type: "bounce_scan_skipped",
         entity_type: "gmail_message",
-        entity_id: m.id,
         metadata: {
+          // entity_id is a uuid column; a Gmail id there made every insert fail.
+          gmail_message_id: m.id,
           reason: "empty_body",
           subject: subject.slice(0, 200),
           gmail_thread_id: threadId,
@@ -531,8 +532,8 @@ export async function pollBouncesForAccount(
           user_id: account.user_id,
           activity_type: "bounce_scan_skipped",
           entity_type: "gmail_message",
-          entity_id: m.id,
           metadata: {
+            gmail_message_id: m.id,
             reason: "no_recipient_extracted",
             subject: subject.slice(0, 200),
             gmail_thread_id: threadId,
@@ -563,8 +564,8 @@ export async function pollBouncesForAccount(
         user_id: account.user_id,
         activity_type: "bounce_scan_skipped",
         entity_type: "gmail_message",
-        entity_id: m.id,
         metadata: {
+          gmail_message_id: m.id,
           reason: "no_match",
           subject: subject.slice(0, 200),
           bounce_type: bounceType,
