@@ -1,4 +1,4 @@
-import { google } from "googleapis";
+import { google, type gmail_v1 } from "googleapis";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptToken, encryptToken, refreshAccessToken } from "@/lib/gmail";
 import { bumpContactEngagement } from "@/lib/engagement";
@@ -11,6 +11,13 @@ import { isOutOfOffice, resolveReturnDate, wibDate } from "@/lib/ooo";
 import { fetchRecentInbox, type SmtpConfig } from "@/lib/imap-smtp";
 import { replySnippet } from "@/lib/reply-snippet";
 import { senderScope } from "@/lib/sender-account";
+import {
+  archiveMessages,
+  ensureTidyLabels,
+  hasManualMark,
+  mentionsMoney,
+  type TidyLabelIds,
+} from "@/lib/inbox-tidy";
 
 const REPLY_LOOKBACK_DAYS = 30;
 const MAX_RECIPIENTS_PER_ACCOUNT_PER_RUN = 100;
@@ -34,6 +41,7 @@ type EmailAccountRow = {
   access_token_encrypted: string;
   refresh_token_encrypted: string;
   token_expires_at: string;
+  inbox_tidy?: boolean | null;
 };
 
 type RecipientRow = {
@@ -261,6 +269,38 @@ export async function pollRepliesForAccount(
   // parallelism, which is what Provisioned Memory is billed on.
   const candidateRows = candidates as RecipientRow[];
   const oooThreads = new Set<string>();
+  // "Beresin Inbox": label our own traffic, archive the noise. Labels are
+  // looked up once per run, only when something needs one.
+  const tidy = account.inbox_tidy !== false;
+  let labelsP: Promise<TidyLabelIds> | null = null;
+  const tidyStep = async (step: (labels: TidyLabelIds) => Promise<unknown>) => {
+    if (!tidy) return;
+    try {
+      await step(await (labelsP ??= ensureTidyLabels(gmail)));
+    } catch (err) {
+      result.errors.push(`tidy: ${err instanceof Error ? err.message : "unknown"}`);
+    }
+  };
+  // Archive one message unless the team marked it or it talks money; then
+  // it only gets the label and stays in the inbox.
+  const archiveOrLabel = (
+    msg: gmail_v1.Schema$Message,
+    key: "ooo" | "lost",
+    text: string,
+    archive: boolean,
+  ) =>
+    tidyStep(async (labels) => {
+      if (!msg.id) return;
+      if (archive && !hasManualMark(msg.labelIds, labels) && !mentionsMoney(replySnippet(text))) {
+        await archiveMessages(gmail, labels, key, [msg.id]);
+      } else {
+        await gmail.users.messages.modify({
+          userId: "me",
+          id: msg.id,
+          requestBody: { addLabelIds: [labels[key]] },
+        });
+      }
+    });
   for (let i = 0; i < candidateRows.length; i += CONCURRENCY) {
     const batch = candidateRows.slice(i, i + CONCURRENCY);
     await Promise.all(batch.map((cand) => processCandidate(cand)));
@@ -339,6 +379,8 @@ export async function pollRepliesForAccount(
         if (await recordOoo(admin, cand, receivedMs(picked), bodyText, oooThreads)) {
           result.ooo_found++;
         }
+        // Header-flagged auto-reply: safe to archive.
+        await archiveOrLabel(picked, "ooo", bodyText, true);
         return;
       }
 
@@ -353,6 +395,8 @@ export async function pollRepliesForAccount(
         if (await recordOoo(admin, cand, receivedMs(replyMessage), bodyText, oooThreads)) {
           result.ooo_found++;
         }
+        // Typed by a person and judged by AI — label only, keep it visible.
+        await archiveOrLabel(replyMessage, "ooo", bodyText, false);
         return;
       }
 
@@ -367,6 +411,19 @@ export async function pollRepliesForAccount(
             requestBody: { addLabelIds: ["STARRED", "IMPORTANT"] },
           })
           .catch(() => {});
+      }
+      if (classification === "not_interested" || classification === "unsubscribe_request") {
+        await archiveOrLabel(replyMessage, "lost", bodyText, true);
+      } else {
+        // Every other human reply waits for an answer — same rule as the
+        // in-app inbox's "Perlu dibalas" tab. Stars stay for hot leads only.
+        await tidyStep((labels) =>
+          gmail.users.threads.modify({
+            userId: "me",
+            id: cand.gmail_thread_id,
+            requestBody: { addLabelIds: [labels.hot] },
+          }),
+        );
       }
 
       result.replies_found++;
@@ -662,7 +719,9 @@ export async function markOwnerReplies(
     gmail_thread_id: string | null;
     replied_at: string;
   }>;
-  if (pending.length === 0) return 0;
+  // Gmail mailboxes still run the label sync for replies marked done in-app.
+  const gmailTidy = account.provider !== "smtp" && account.inbox_tidy !== false;
+  if (pending.length === 0 && !gmailTidy) return 0;
 
   const self = account.email.toLowerCase();
   const answeredAt = new Map<string, number>();
@@ -683,6 +742,7 @@ export async function markOwnerReplies(
     const oauth = new google.auth.OAuth2();
     oauth.setCredentials({ access_token: await getFreshToken(admin, account) });
     const gmail = google.gmail({ version: "v1", auth: oauth });
+    const answeredThreads = new Set<string>();
     for (let i = 0; i < pending.length; i += CONCURRENCY) {
       await Promise.all(
         pending.slice(i, i + CONCURRENCY).map(async (r) => {
@@ -700,12 +760,18 @@ export async function markOwnerReplies(
               );
               return from === self && Number(m.internalDate) > Date.parse(r.replied_at);
             });
-            if (ours) answeredAt.set(r.id, Number(ours.internalDate));
+            if (ours) {
+              answeredAt.set(r.id, Number(ours.internalDate));
+              answeredThreads.add(r.gmail_thread_id);
+            }
           } catch {
             // Thread gone or not in this mailbox — leave it for manual handling.
           }
         }),
       );
+    }
+    if (gmailTidy) {
+      await swapAnsweredLabels(admin, account, gmail, answeredThreads);
     }
   }
 
@@ -717,4 +783,59 @@ export async function markOwnerReplies(
       .is("handled_at", null);
   }
   return answeredAt.size;
+}
+
+// Rows marked done in the ColdReach inbox are picked up for this long, so a
+// missed poller run still gets its Gmail label swapped.
+const ANSWERED_SYNC_HOURS = 3;
+
+/**
+ * "Perlu Dibalas" → "Sudah Dibalas" once the team answered: threads just
+ * detected as answered from Gmail plus rows marked done in the ColdReach
+ * inbox. Only threads that still carry "Perlu Dibalas" are touched, so the
+ * star is removed only where ColdReach put it, and a repeat run is a no-op.
+ */
+async function swapAnsweredLabels(
+  admin: SupabaseClient,
+  account: EmailAccountRow,
+  gmail: gmail_v1.Gmail,
+  threadIds: Set<string>,
+): Promise<void> {
+  const since = new Date(Date.now() - ANSWERED_SYNC_HOURS * 3600e3).toISOString();
+  const { data: recent } = await admin
+    .from("campaign_recipients")
+    .select("gmail_thread_id")
+    .or(await ownRowsFilter(admin, account))
+    .eq("status", "replied")
+    .gte("handled_at", since)
+    .not("gmail_thread_id", "is", null)
+    .limit(100);
+  for (const r of recent ?? []) threadIds.add((r as { gmail_thread_id: string }).gmail_thread_id);
+  if (threadIds.size === 0) return;
+
+  let labels: TidyLabelIds;
+  try {
+    labels = await ensureTidyLabels(gmail);
+  } catch {
+    return; // labels unavailable this run — the next run retries
+  }
+  const ids = [...threadIds];
+  for (let i = 0; i < ids.length; i += CONCURRENCY) {
+    await Promise.all(
+      ids.slice(i, i + CONCURRENCY).map(async (id) => {
+        try {
+          const t = await gmail.users.threads.get({ userId: "me", id, format: "minimal" });
+          const isHot = (t.data.messages ?? []).some((m) => m.labelIds?.includes(labels.hot));
+          if (!isHot) return;
+          await gmail.users.threads.modify({
+            userId: "me",
+            id,
+            requestBody: { addLabelIds: [labels.answered], removeLabelIds: [labels.hot, "STARRED"] },
+          });
+        } catch {
+          // Thread gone or not in this mailbox.
+        }
+      }),
+    );
+  }
 }

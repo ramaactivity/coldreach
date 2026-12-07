@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check": "tsc --noEmit -p . && node scripts/check-ooo.mjs && node scripts/check-display.mjs && node scripts/check-reply-snippet.mjs && node scripts/check-import-mapping.mjs"
+    "check": "tsc --noEmit -p . && node scripts/check-ooo.mjs && node scripts/check-display.mjs && node scripts/check-reply-snippet.mjs && node scripts/check-import-mapping.mjs && node scripts/check-inbox-tidy.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

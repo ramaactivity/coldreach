@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
   const { data: accounts } = await admin
     .from("email_accounts")
     .select(
-      "id, user_id, workspace_id, email, access_token_encrypted, refresh_token_encrypted, token_expires_at, provider, smtp_config, last_used_at",
+      "id, user_id, workspace_id, email, access_token_encrypted, refresh_token_encrypted, token_expires_at, provider, smtp_config, last_used_at, inbox_tidy",
     )
     .eq("is_active", true)
     .not("last_used_at", "is", null)
