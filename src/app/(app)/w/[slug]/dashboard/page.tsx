@@ -7,11 +7,9 @@ import {
   Inbox,
   Users,
   FileText,
-  Activity,
   Sparkles,
   Plus,
   ExternalLink,
-  ArrowRight,
   Clock,
   Calendar,
   Target,
@@ -71,14 +69,9 @@ export default async function WorkspaceDashboardPage({
   const waitingReplies = waitingRes.count ?? 0;
 
   const formatTime = (t: string) => t.slice(0, 5);
-  const replyRate =
-    stats.sent_7d > 0
-      ? Math.round((stats.replied_7d / stats.sent_7d) * 100)
-      : 0;
-  const openRate =
-    stats.sent_7d > 0
-      ? Math.round((stats.opened_7d / stats.sent_7d) * 100)
-      : 0;
+  // One decimal: cold replies run ~0.1%, which rounded to a flat "0%".
+  const pct = (n: number, d: number) =>
+    d > 0 ? `${((n / d) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "0%";
 
   return (
     <div className="mx-auto w-full max-w-7xl px-6 py-8 lg:px-8">
@@ -111,11 +104,11 @@ export default async function WorkspaceDashboardPage({
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <QuickAction href={`/w/${slug}/queues/new`} primary>
-              <Plus className="h-3.5 w-3.5" /> New Queue
+            <QuickAction href={`/w/${slug}/inbox`} primary>
+              <Inbox className="h-3.5 w-3.5" /> Balas calon klien
             </QuickAction>
-            <QuickAction href={`/w/${slug}/templates/new`}>
-              <Plus className="h-3.5 w-3.5" /> New Template
+            <QuickAction href={`/w/${slug}/queues/new`}>
+              <Plus className="h-3.5 w-3.5" /> Antrean baru
             </QuickAction>
           </div>
         </div>
@@ -124,148 +117,78 @@ export default async function WorkspaceDashboardPage({
       <HolidayNotice />
       <ApolloCreditNotice slug={slug} />
 
-      {/* KPI grid - top row: send/perf */}
+      {/* Hick/Miller: four numbers that drive a decision, in priority order.
+          Replies waiting comes first — answering them is the day's main job. */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <StatCard
-          label="Sent today"
-          value={stats.sent_today.toLocaleString("id-ID")}
-          icon={Send}
-          hint={
-            stats.quota_today
-              ? `${stats.quota_today.sent}/${stats.quota_today.quota} quota${
-                  stats.quota_today.warmup_day
-                    ? ` · warmup d${stats.quota_today.warmup_day}`
-                    : ""
-                }`
-              : "No Gmail connected"
-          }
-        />
-        <StatCard
-          label="Sent (7d)"
-          value={stats.sent_7d.toLocaleString("id-ID")}
-          icon={Activity}
-        />
-        <StatCard
-          label="Open rate"
-          value={`${openRate}%`}
-          icon={Eye}
-          tone="emerald"
-          hint={`${stats.opened_7d} opened (7d)`}
-        />
-        <StatCard
-          label="Reply rate"
-          value={`${replyRate}%`}
-          icon={MessageCircle}
-          tone="blue"
-          hint={`${stats.replied_7d} replied (7d)`}
-        />
-      </div>
-
-      {/* KPI grid - second row: counts */}
-      <div className="mt-3.5 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <StatCard
-          label="Contacts"
-          value={stats.contacts_total.toLocaleString("id-ID")}
-          icon={Users}
-          hint="in workspace"
-        />
-        <StatCard
-          label="Templates"
-          value={stats.templates_total.toString()}
-          icon={FileText}
-        />
-        <StatCard
-          label="Active queues"
-          value={stats.queues_active.toString()}
-          icon={Sparkles}
-        />
-        <Link href={`/w/${slug}/inbox`} className="block">
-          <StatCard
-            label="Pending replies"
-            value={stats.pending_replies.toString()}
-            icon={Inbox}
-            hint={
-              stats.pending_replies > 0 ? "buka inbox →" : "buka inbox"
-            }
-          />
-        </Link>
-      </div>
-
-      {/* KPI grid - third row: deliverability */}
-      <div className="mt-3.5 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <StatCard
-          label="Bounced (7d)"
-          value={stats.bounced_7d.toLocaleString("id-ID")}
-          icon={AlertTriangle}
-          tone={stats.bounced_7d > 0 ? "red" : "default"}
-          hint={
-            stats.sent_7d > 0
-              ? `${Math.round(
-                  (stats.bounced_7d / stats.sent_7d) * 100,
-                )}% bounce rate`
-              : "delivery failures"
-          }
-        />
-        <Link href={`/w/${slug}/contacts?segment=archived`} className="block">
-          <StatCard
-            label="Archived"
-            value={stats.archived_total.toLocaleString("id-ID")}
-            icon={Archive}
-            hint="auto + manual"
-          />
-        </Link>
-        <StatCard
-          label="Skipped"
-          value={stats.skipped_total.toLocaleString("id-ID")}
-          icon={SkipForward}
-          hint="dedup / inactive"
-        />
-        <StatCard
-          label="Blocked / spam"
-          value={stats.blocked_spam_7d.toLocaleString("id-ID")}
-          icon={ShieldAlert}
-          tone={stats.blocked_spam_7d > 0 ? "red" : "default"}
-          hint="ditolak server (7d)"
-        />
-      </div>
-
-      {/* KPI grid - fourth row: outcomes */}
-      <div className="mt-3.5 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <Link href={`/w/${slug}/inbox`} className="block">
           <StatCard
             label="Balasan menunggu"
             value={waitingReplies.toLocaleString("id-ID")}
             icon={Inbox}
             tone={waitingReplies > 0 ? "red" : "default"}
-            hint="belum dibalas / ditandai"
+            hint={waitingReplies > 0 ? "buka kotak masuk →" : "semua sudah ditangani"}
           />
         </Link>
         <StatCard
-          label="Deal bulan ini"
-          value={dealsThisMonth.length.toLocaleString("id-ID")}
-          icon={Trophy}
-          hint="dicatat di halaman kontak"
+          label="Terkirim 7 hari"
+          value={stats.sent_7d.toLocaleString("id-ID")}
+          icon={Send}
+          hint={`hari ini ${stats.sent_today.toLocaleString("id-ID")}${
+            stats.quota_today ? ` dari kuota ${stats.quota_today.quota}` : " · akun email belum terhubung"
+          }`}
         />
         <StatCard
-          label="Nilai bulan ini"
-          value={rupiah(sumDeals(dealsThisMonth))}
-          icon={Wallet}
-          hint="total nilai deal"
+          label="Dibalas 7 hari"
+          value={stats.replied_7d.toLocaleString("id-ID")}
+          icon={MessageCircle}
+          hint={`${pct(stats.replied_7d, stats.sent_7d)} dari terkirim`}
         />
         <StatCard
-          label="Nilai total"
-          value={rupiah(sumDeals(deals))}
-          icon={Wallet}
-          hint={`${deals.length} deal sejak awal`}
+          label="Bounce 7 hari"
+          value={stats.bounced_7d.toLocaleString("id-ID")}
+          icon={AlertTriangle}
+          tone={stats.sent_7d > 0 && stats.bounced_7d / stats.sent_7d > 0.02 ? "red" : "default"}
+          hint={`${pct(stats.bounced_7d, stats.sent_7d)} dari terkirim · sehat di bawah 2%`}
         />
       </div>
+
+      {/* Everything else stays one click away instead of competing for attention. */}
+      <details className="group mt-3.5 rounded-xl border border-border bg-surface">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 text-[13px] font-medium text-ink-secondary">
+          Angka lainnya
+          <span className="text-muted transition-transform group-open:rotate-180">▾</span>
+        </summary>
+        <div className="grid grid-cols-2 gap-3.5 border-t border-border p-3.5 lg:grid-cols-4">
+          <StatCard label="Kontak" value={stats.contacts_total.toLocaleString("id-ID")} icon={Users} />
+          <StatCard label="Template" value={stats.templates_total.toLocaleString("id-ID")} icon={FileText} />
+          <StatCard label="Antrean aktif" value={stats.queues_active.toLocaleString("id-ID")} icon={Sparkles} />
+          <StatCard
+            label="Dibuka 7 hari"
+            value={stats.opened_7d > 0 ? stats.opened_7d.toLocaleString("id-ID") : "—"}
+            icon={Eye}
+            hint={stats.opened_7d > 0 ? `${pct(stats.opened_7d, stats.sent_7d)} dari terkirim` : "tidak diukur di mode cold"}
+          />
+          <Link href={`/w/${slug}/contacts?segment=archived`} className="block">
+            <StatCard label="Diarsipkan" value={stats.archived_total.toLocaleString("id-ID")} icon={Archive} hint="otomatis + manual" />
+          </Link>
+          <StatCard label="Dilewati" value={stats.skipped_total.toLocaleString("id-ID")} icon={SkipForward} hint="dobel / tidak aktif" />
+          <StatCard
+            label="Ditolak server 7 hari"
+            value={stats.blocked_spam_7d.toLocaleString("id-ID")}
+            icon={ShieldAlert}
+            tone={stats.blocked_spam_7d > 0 ? "red" : "default"}
+          />
+          <StatCard label="Deal bulan ini" value={dealsThisMonth.length.toLocaleString("id-ID")} icon={Trophy} hint={rupiah(sumDeals(dealsThisMonth))} />
+          <StatCard label="Nilai deal total" value={rupiah(sumDeals(deals))} icon={Wallet} hint={`${deals.length} deal sejak awal`} />
+        </div>
+      </details>
 
       {/* Two column: Replies + Activity */}
       <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-ink">
-              Recent Replies
+              Balasan terbaru
             </h2>
             {replies.length > 0 && (
               <span className="text-xs text-muted">
@@ -277,7 +200,7 @@ export default async function WorkspaceDashboardPage({
             <EmptyState
               icon={MessageCircle}
               title="Belum ada balasan"
-              description="Setelah lu kirim email dan ada yang reply, mereka muncul di sini dengan link langsung ke Gmail thread."
+              description="Setelah lu kirim email dan ada yang membalas, mereka muncul di sini dan bisa langsung dibalas dari kotak masuk."
             />
           ) : (
             <Card className="overflow-hidden p-0">
@@ -361,39 +284,6 @@ export default async function WorkspaceDashboardPage({
         </div>
       </div>
 
-      {/* Quick action shortcuts */}
-      <div className="mt-10">
-        <h2 className="mb-3 text-ink">
-          Quick Actions
-        </h2>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
-          <ShortcutCard
-            href={`/w/${slug}/queues/new`}
-            icon={Sparkles}
-            title="New Queue"
-            description="Setup auto-send"
-            accent
-          />
-          <ShortcutCard
-            href={`/w/${slug}/templates/new`}
-            icon={FileText}
-            title="New Template"
-            description="Compose email"
-          />
-          <ShortcutCard
-            href={`/w/${slug}/contacts/import`}
-            icon={Users}
-            title="Import Contacts"
-            description="Upload CSV"
-          />
-          <ShortcutCard
-            href={`/w/${slug}/pipeline`}
-            icon={Activity}
-            title="Pipeline"
-            description="Manage stages"
-          />
-        </div>
-      </div>
     </div>
   );
 }
@@ -411,42 +301,6 @@ function QuickAction({
     <ButtonLink href={href} variant={primary ? "primary" : "secondary"} size="sm">
       {children}
     </ButtonLink>
-  );
-}
-
-function ShortcutCard({
-  href,
-  icon: Icon,
-  title,
-  description,
-  accent,
-}: {
-  href: string;
-  icon: typeof Sparkles;
-  title: string;
-  description: string;
-  accent?: boolean;
-}) {
-  return (
-    <Link
-      href={href}
-      className="group rounded-lg border border-border bg-surface p-4 transition-colors hover:border-border-strong"
-    >
-      <div className="flex items-start justify-between">
-        <div
-          className={
-            accent
-              ? "grid size-9 place-items-center rounded-md bg-accent-soft text-accent-text"
-              : "grid size-9 place-items-center rounded-md bg-surface-sunken text-muted"
-          }
-        >
-          <Icon className="h-4 w-4" />
-        </div>
-        <ArrowRight className="h-4 w-4 text-faint transition-transform group-hover:translate-x-0.5 group-hover:text-ink-secondary" />
-      </div>
-      <p className="mt-4 text-sm font-semibold text-ink">{title}</p>
-      <p className="mt-0.5 text-xs text-muted">{description}</p>
-    </Link>
   );
 }
 
@@ -477,11 +331,11 @@ function activityEmoji(type: string): string {
 function describeActivity(a: { activity_type: string; metadata: Record<string, unknown> }): string {
   switch (a.activity_type) {
     case "email_sent":
-      return "Email sent";
+      return "Email terkirim";
     case "email_opened":
-      return "Email opened";
+      return "Email dibuka";
     case "email_replied":
-      return `Reply from ${(a.metadata.contact_email as string) ?? "contact"}`;
+      return `Balasan dari ${(a.metadata.contact_email as string) ?? "kontak"}`;
     case "queue_audience_graduated":
       return `Queue lulus: sekarang kirim ke semua kontak (bounce ${(a.metadata.bounced as number) ?? 0}/${(a.metadata.sent as number) ?? 0} dalam 14 hari)`;
     case "queue_audience_reverted":
@@ -489,11 +343,11 @@ function describeActivity(a: { activity_type: string; metadata: Record<string, u
     case "queue_bounce_breaker":
       return `Rem bounce: ${(a.metadata.bounced as number) ?? 0}/${(a.metadata.sent as number) ?? 0} email hari ini bounce, queue dialihkan ke kontak terbukti`;
     case "email_out_of_office":
-      return `${(a.metadata.contact_email as string) ?? "Contact"} sedang cuti, follow-up ditunda sampai lewat ${(a.metadata.return_date as string) ?? "tanggal kembali"}${a.metadata.date_found ? "" : " (perkiraan)"}`;
+      return `${(a.metadata.contact_email as string) ?? "Kontak"} sedang cuti, follow-up ditunda sampai lewat ${(a.metadata.return_date as string) ?? "tanggal kembali"}${a.metadata.date_found ? "" : " (perkiraan)"}`;
     case "followup_sent":
-      return `Follow-up sent`;
+      return `Follow-up terkirim`;
     case "stage_changed":
-      return `Moved to ${(a.metadata.new_stage_name as string) ?? "stage"}`;
+      return `Pindah ke tahap ${(a.metadata.new_stage_name as string) ?? "baru"}`;
     default:
       return a.activity_type;
   }
@@ -501,8 +355,8 @@ function describeActivity(a: { activity_type: string; metadata: Record<string, u
 
 function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
-  if (ms < 60_000) return "now";
-  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m`;
-  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h`;
-  return `${Math.floor(ms / 86_400_000)}d`;
+  if (ms < 60_000) return "baru saja";
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)} mnt`;
+  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)} jam`;
+  return `${Math.floor(ms / 86_400_000)} hr`;
 }

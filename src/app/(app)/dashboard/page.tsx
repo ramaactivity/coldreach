@@ -125,7 +125,7 @@ export default async function DashboardPage() {
         </div>
 
         {/* Workspaces — the primary action: jump into a business */}
-        <h2 className="mb-3 mt-8 text-ink">Workspaces</h2>
+        <h2 className="mb-3 mt-8 text-ink">Workspace</h2>
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {workspaces.map((ws, i) => {
             const s = allStats[i];
@@ -169,9 +169,9 @@ export default async function DashboardPage() {
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 border-t border-border pt-3">
-                  <Mini label="Today" value={s.sent_today} />
-                  <Mini label="7d sent" value={s.sent_7d} />
-                  <Mini label="Replied" value={s.replied_7d} tone="info" />
+                  <Mini label="Hari ini" value={s.sent_today} />
+                  <Mini label="Terkirim 7 hari" value={s.sent_7d} />
+                  <Mini label="Dibalas 7 hari" value={s.replied_7d} tone="info" />
                 </div>
 
                 {s.queues_active > 0 ? (
@@ -200,7 +200,7 @@ export default async function DashboardPage() {
 
         {/* Recent replies */}
         <div className="mb-3 mt-8 flex items-center justify-between">
-          <h2 className="text-ink">Recent Replies</h2>
+          <h2 className="text-ink">Balasan terbaru</h2>
           <span className="text-xs text-muted">
             {recentReplies.length > 0 ? `${recentReplies.length} terbaru` : "—"}
           </span>
