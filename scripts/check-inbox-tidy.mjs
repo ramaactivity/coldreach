@@ -51,7 +51,7 @@ function fakeGmail(existing, { rejectColor = false } = {}) {
   assert.ok(calls.create.some((c) => c.name === "ColdReach/5 Bounce" && !c.color));
 }
 
-const labels = { root: "L0", hot: "L1", answered: "L2", ooo: "L3", lost: "L4", bounce: "L5" };
+const labels = { root: "L0", hot: "L1", answered: "L2", ooo: "L3", lost: "L4", bounce: "L5", promo: "L6" };
 
 // Bounce: archived + read. Refusal: archived, stays unread. Chunks of 1000.
 {
@@ -62,8 +62,12 @@ const labels = { root: "L0", hot: "L1", answered: "L2", ooo: "L3", lost: "L4", b
   assert.deepEqual(calls.batchModify[0].addLabelIds, ["L5"]);
   await archiveMessages(gmail, labels, "lost", ["x"]);
   assert.deepEqual(calls.batchModify[2].removeLabelIds, ["INBOX"]);
+  // Ads keep their read state so an undo restores them exactly.
+  await archiveMessages(gmail, labels, "promo", ["y"]);
+  assert.deepEqual(calls.batchModify[3].removeLabelIds, ["INBOX"]);
+  assert.deepEqual(calls.batchModify[3].addLabelIds, ["L6"]);
   await archiveMessages(gmail, labels, "ooo", []);
-  assert.equal(calls.batchModify.length, 3, "nothing to archive = no API call");
+  assert.equal(calls.batchModify.length, 4, "nothing to archive = no API call");
 }
 
 // Hand-made marks block archiving; our own and system labels don't.
@@ -91,10 +95,11 @@ console.log("check-inbox-tidy: ok");
       { metadata: { rule: "bounce", count: 1200 } },
       { metadata: { rule: "bounce", count: 4 } },
       { metadata: { rule: "ooo", count: 3 } },
+      { metadata: { rule: "promo", count: 2500 } },
       { metadata: { rule: "backlog", count: 500, undone_at: "2026-12-07" } },
       { metadata: null },
     ]),
-    "• Inbox dirapikan: 1.204 bounce, 3 balasan cuti diarsip (cek label ColdReach di Gmail)",
+    "• Inbox dirapikan: 1.204 bounce, 3 balasan cuti, 2.500 iklan & notifikasi diarsip (cek label ColdReach di Gmail)",
   );
   console.log("ok tidySummary");
 }

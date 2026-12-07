@@ -18,7 +18,7 @@ import {
   undoInboxBacklog,
 } from "./inbox-tidy-actions";
 
-type Counts = { bounce: number; ooo: number; waiting: number; capped: boolean };
+type Counts = { bounce: number; ooo: number; promo: number; waiting: number; capped: boolean };
 type LastRun = { at: string; archived: number } | null;
 
 const fmt = (n: number) => n.toLocaleString("id-ID");
@@ -70,7 +70,7 @@ export function InboxTidyCard({
     void load();
   }, [load]);
 
-  const toArchive = counts ? counts.bounce + counts.ooo : 0;
+  const toArchive = counts ? counts.bounce + counts.ooo + counts.promo : 0;
 
   async function handleToggle(next: boolean) {
     setAuto(next);
@@ -86,7 +86,7 @@ export function InboxTidyCard({
     const ok = await confirm({
       title: `Beresin ${fmt(toArchive)} email?`,
       description:
-        "Bounce dan balasan otomatis dipindah dari inbox ke label ColdReach. Tidak ada yang dihapus, dan semuanya bisa dikembalikan.",
+        "Bounce, balasan otomatis, iklan, dan notifikasi dipindah dari inbox ke label ColdReach. Tidak ada yang dihapus, dan semuanya bisa dikembalikan.",
       confirmLabel: "Beresin",
     });
     if (!ok) return;
@@ -145,6 +145,11 @@ export function InboxTidyCard({
         { label: "Bounce & gagal kirim", value: counts.bounce, note: "Diarsip ke label ColdReach/5 Bounce" },
         { label: "Balasan otomatis (cuti)", value: counts.ooo, note: "Diarsip ke label ColdReach/3 Cuti - Nanti" },
         {
+          label: "Iklan & notifikasi",
+          value: counts.promo,
+          note: "Diarsip ke label ColdReach/6 Iklan & Notifikasi. Email Penting, soal uang, OTP, dan pelamar kerja tetap di inbox",
+        },
+        {
           label: "Balasan prospek belum dibalas",
           value: counts.waiting,
           note: "Diberi label ColdReach/1 Perlu Dibalas, tetap di inbox",
@@ -161,7 +166,7 @@ export function InboxTidyCard({
           </label>
           <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
             {auto
-              ? "Tiap 30 menit: bounce dan balasan otomatis keluar dari inbox, balasan prospek diberi label."
+              ? "Tiap 30 menit: bounce, balasan otomatis, iklan, dan notifikasi keluar dari inbox; balasan prospek diberi label."
               : "Mati. Email baru dibiarkan apa adanya di inbox."}
           </p>
         </div>

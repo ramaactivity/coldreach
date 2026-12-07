@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pollBouncesForAccount } from "@/lib/bounce-detector";
+import { tidyNoise } from "@/lib/inbox-cleanup";
 import { runBounceBreaker } from "@/lib/quota-ramp";
 import { startOfTodayWibIso } from "@/lib/quota-reset";
 
@@ -56,9 +57,15 @@ export async function GET(request: NextRequest) {
     Math.max(1, Number(request.nextUrl.searchParams.get("days")) || 2),
   );
   const results = await Promise.all(
-    (accounts ?? []).map((account) =>
-      pollBouncesForAccount(admin, account, days),
-    ),
+    (accounts ?? []).map(async (account) => {
+      const r = await pollBouncesForAccount(admin, account, days);
+      if (account.provider === "smtp" || account.inbox_tidy === false) return r;
+      const noise_archived = await tidyNoise(admin, account).catch((err) => {
+        r.errors.push(`noise: ${err instanceof Error ? err.message : "unknown"}`);
+        return 0;
+      });
+      return { ...r, noise_archived };
+    }),
   );
 
   const breaker = await runBounceBreaker(admin, startOfTodayWibIso());

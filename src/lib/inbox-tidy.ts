@@ -16,6 +16,7 @@ export const TIDY_LABELS = {
   ooo: { name: "ColdReach/3 Cuti - Nanti", color: { backgroundColor: "#ffad47", textColor: "#ffffff" } },
   lost: { name: "ColdReach/4 Tidak Tertarik", color: { backgroundColor: "#999999", textColor: "#ffffff" } },
   bounce: { name: "ColdReach/5 Bounce", color: { backgroundColor: "#cccccc", textColor: "#000000" } },
+  promo: { name: "ColdReach/6 Iklan & Notifikasi", color: { backgroundColor: "#c9daf8", textColor: "#285bac" } },
 } as const;
 
 export type TidyKey = keyof typeof TIDY_LABELS;
@@ -54,16 +55,17 @@ export async function ensureTidyLabels(gmail: gmail_v1.Gmail): Promise<TidyLabel
 /**
  * Label + archive single messages. Bounces and auto-replies are also marked
  * read; a refusal stays unread so a misclassified one still catches the eye
- * in its label.
+ * in its label, and ads/notifications keep their read state so an undo
+ * restores them exactly.
  */
 export async function archiveMessages(
   gmail: gmail_v1.Gmail,
   labels: TidyLabelIds,
-  key: "bounce" | "ooo" | "lost",
+  key: "bounce" | "ooo" | "lost" | "promo",
   messageIds: string[],
 ): Promise<void> {
   if (messageIds.length === 0) return;
-  const removeLabelIds = key === "lost" ? ["INBOX"] : ["INBOX", "UNREAD"];
+  const removeLabelIds = key === "lost" || key === "promo" ? ["INBOX"] : ["INBOX", "UNREAD"];
   for (let i = 0; i < messageIds.length; i += 1000) {
     await gmail.users.messages.batchModify({
       userId: "me",
@@ -92,6 +94,7 @@ export function tidySummary(rows: TidyRow[]): string | null {
     sum.bounce && `${n("bounce")} bounce`,
     sum.ooo && `${n("ooo")} balasan cuti`,
     sum.lost && `${n("lost")} tolakan`,
+    sum.promo && `${n("promo")} iklan & notifikasi`,
     sum.backlog && `${n("backlog")} dari tumpukan lama`,
   ].filter(Boolean);
   return parts.length ? `• Inbox dirapikan: ${parts.join(", ")} diarsip (cek label ColdReach di Gmail)` : null;

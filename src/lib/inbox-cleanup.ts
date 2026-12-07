@@ -27,6 +27,12 @@ export const TIDY_ACCOUNT_COLUMNS =
 const GUARD = "-is:starred has:nouserlabels -from:me";
 export const BACKLOG_QUERIES = {
   bounce: `in:inbox from:(mailer-daemon OR postmaster OR mdaemon) ${GUARD}`,
+  // Ads, social and app notifications. Gmail's "important" marker, money
+  // words, security/action-needed/outage subjects, hiring mail (crew
+  // sign-ups, job applicants) and LinkedIn messages from people keep a
+  // message in the inbox: better one that slips through than a lost invoice
+  // or OTP. Updates wait a day first.
+  promo: `in:inbox -is:important ${GUARD} -from:messages-noreply@linkedin.com -subject:{down otp "verification code" "kode verifikasi" password "kata sandi" "security alert" keamanan "sign-in" login "tindakan diperlukan" "action required" failed gagal penuh expire expired kedaluwarsa suspend diblokir "berhenti menerima" "freelance crew" lamar melamar pelamar kandidat lowongan applicant application rekrutmen} ({category:promotions category:social} OR (category:updates older_than:1d -{invoice tagihan pembayaran payment transfer pesanan order booking kwitansi faktur receipt struk "bukti bayar" refund}))`,
   ooo: `in:inbox subject:("automatic reply" OR "auto reply" OR autoreply OR "auto-reply" OR "out of office" OR "balasan otomatis" OR "sedang cuti" OR "tidak di kantor" OR "di luar kantor" OR "annual leave" OR "on leave") -subject:(invoice OR tagihan OR pembayaran OR pesanan OR order OR booking) ${GUARD}`,
 } as const;
 type BacklogKey = keyof typeof BACKLOG_QUERIES;
@@ -98,23 +104,25 @@ async function waitingReplies(admin: SupabaseClient, account: TidyAccount) {
   return [...byThread].map(([threadId, hot]) => ({ threadId, hot }));
 }
 
-export type BacklogCounts = { bounce: number; ooo: number; waiting: number; capped: boolean };
+export type BacklogCounts = { bounce: number; ooo: number; promo: number; waiting: number; capped: boolean };
 
 export async function countBacklog(
   admin: SupabaseClient,
   account: TidyAccount,
 ): Promise<BacklogCounts> {
   const gmail = await gmailClient(admin, account);
-  const [bounce, ooo, waiting] = await Promise.all([
+  const [bounce, ooo, promo, waiting] = await Promise.all([
     listIds(gmail, BACKLOG_QUERIES.bounce, COUNT_CAP),
     listIds(gmail, BACKLOG_QUERIES.ooo, COUNT_CAP),
+    listIds(gmail, BACKLOG_QUERIES.promo, COUNT_CAP),
     waitingReplies(admin, account),
   ]);
   return {
     bounce: bounce.length,
     ooo: ooo.length,
+    promo: promo.length,
     waiting: waiting.length,
-    capped: bounce.length >= COUNT_CAP || ooo.length >= COUNT_CAP,
+    capped: [bounce, ooo, promo].some((l) => l.length >= COUNT_CAP),
   };
 }
 
@@ -133,7 +141,8 @@ export async function cleanBacklogRound(
 ): Promise<CleanRound> {
   const gmail = await gmailClient(admin, account);
   const labels = await ensureTidyLabels(gmail);
-  const touched: Record<BacklogKey, string[]> = { bounce: [], ooo: [] };
+  const touched: Record<BacklogKey, string[]> = { bounce: [], ooo: [], promo: [] };
+  const total = () => touched.bounce.length + touched.ooo.length + touched.promo.length;
   let done = true;
 
   const log = (extra: Record<string, unknown> = {}) =>
@@ -146,9 +155,8 @@ export async function cleanBacklogRound(
       metadata: {
         rule: "backlog",
         run_id: runId,
-        count: touched.bounce.length + touched.ooo.length,
-        bounce: touched.bounce,
-        ooo: touched.ooo,
+        count: total(),
+        ...touched,
         ...extra,
       },
     });
@@ -190,7 +198,7 @@ export async function cleanBacklogRound(
     }
   }
 
-  const archived = touched.bounce.length + touched.ooo.length;
+  const archived = total();
   if (archived > 0 || hotThreads.length > 0) {
     const { error } = await log({ hot: hotThreads });
     if (error) throw new Error(`log: ${error.message}`);
@@ -201,7 +209,7 @@ export async function cleanBacklogRound(
 type RunRow = {
   id: string;
   created_at: string;
-  metadata: { run_id: string; count: number; bounce?: string[]; ooo?: string[]; hot?: string[]; undone_at?: string };
+  metadata: { run_id: string; count: number; hot?: string[]; undone_at?: string } & Partial<Record<BacklogKey, string[]>>;
 };
 
 /** The newest backlog run of this mailbox that hasn't been undone. */
@@ -239,8 +247,6 @@ export async function undoLastBacklogRun(
   if (!run) return 0;
   const gmail = await gmailClient(admin, account);
   const labels = await ensureTidyLabels(gmail);
-  const bounce = run.rows.flatMap((r) => r.metadata.bounce ?? []);
-  const ooo = run.rows.flatMap((r) => r.metadata.ooo ?? []);
   const hot = run.rows.flatMap((r) => r.metadata.hot ?? []);
   const restore = async (ids: string[], label: string) => {
     for (let i = 0; i < ids.length; i += 1000) {
@@ -250,8 +256,12 @@ export async function undoLastBacklogRun(
       });
     }
   };
-  await restore(bounce, labels.bounce);
-  await restore(ooo, labels.ooo);
+  let restored = 0;
+  for (const key of Object.keys(BACKLOG_QUERIES) as BacklogKey[]) {
+    const ids = run.rows.flatMap((r) => r.metadata[key] ?? []);
+    await restore(ids, labels[key]);
+    restored += ids.length;
+  }
   // Stars are left alone: some may have been the team's own.
   for (const id of hot) {
     await gmail.users.threads
@@ -266,5 +276,27 @@ export async function undoLastBacklogRun(
       .eq("id", r.id);
     if (error) throw new Error(error.message);
   }
-  return bounce.length + ooo.length;
+  return restored;
+}
+
+/**
+ * Every bounce-poller tick: new ads/notifications leave the inbox under the
+ * same guards as the backlog. Only the last 2 days, so mail the owner put
+ * back with "Kembalikan" is not archived again.
+ */
+export async function tidyNoise(admin: SupabaseClient, account: TidyAccount): Promise<number> {
+  const gmail = await gmailClient(admin, account);
+  const ids = await listIds(gmail, `${BACKLOG_QUERIES.promo} newer_than:2d`, 1000);
+  if (ids.length === 0) return 0;
+  await archiveMessages(gmail, await ensureTidyLabels(gmail), "promo", ids);
+  const { error } = await admin.from("activity_log").insert({
+    user_id: account.user_id,
+    workspace_id: account.workspace_id,
+    activity_type: "inbox_tidied",
+    entity_type: "email_account",
+    entity_id: account.id,
+    metadata: { rule: "promo", count: ids.length, message_ids: ids },
+  });
+  if (error) throw new Error(`log: ${error.message}`);
+  return ids.length;
 }
