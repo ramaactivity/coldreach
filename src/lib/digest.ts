@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendNotificationEmail, type EmailAccount } from "@/lib/email-sender";
 import { startOfTodayWibIso } from "@/lib/quota-reset";
+import { tidySummary, type TidyRow } from "@/lib/inbox-tidy";
 
 // Daily 08:00 WIB digest to the owner: replies still waiting for an answer
 // (hottest first), hot leads that stalled, and yesterday's numbers. Replies
@@ -18,6 +19,11 @@ const LABEL: Record<string, string> = {
 const STALL_DAYS = 3;
 const EARLY = new Set(["new", "contacted"]);
 const DAY_MS = 864e5;
+// Unanswered replies are grouped by age: fresh, late (still worth chasing
+// today) and long overdue, of which only the hottest few are listed.
+const LATE_MS = DAY_MS;
+const OLD_MS = 7 * DAY_MS;
+const OLD_SHOWN = 5;
 
 type Stage = { id: string; name: string; is_terminal?: boolean };
 
@@ -45,7 +51,7 @@ export async function buildAndSendDigests(
     const todayStart = startOfTodayWibIso();
     const yesterdayStart = new Date(Date.parse(todayStart) - DAY_MS).toISOString();
 
-    const [{ data: waiting }, { data: leads }, { data: yRows }] = await Promise.all([
+    const [{ data: waiting }, { data: leads }, { data: yRows }, { data: tidyRows }] = await Promise.all([
       admin
         .from("campaign_recipients")
         .select("workspace_id, contact_email, replied_at, reply_classification, contact:contacts(first_name, last_name, company)")
@@ -72,6 +78,14 @@ export async function buildAndSendDigests(
         .gte("created_at", yesterdayStart)
         .lt("created_at", todayStart)
         .limit(1000),
+      admin
+        .from("activity_log")
+        .select("metadata")
+        .eq("user_id", user.id)
+        .eq("activity_type", "inbox_tidied")
+        .gte("created_at", yesterdayStart)
+        .lt("created_at", todayStart)
+        .limit(1000),
     ]);
 
     type Person = { first_name: string | null; last_name: string | null; company: string | null; email?: string };
@@ -81,13 +95,30 @@ export async function buildAndSendDigests(
       return c?.company ? `${name} (${c.company})` : name;
     };
 
-    const replyLines = (waiting ?? [])
-      .sort((a, b) => (HEAT[a.reply_classification ?? "other"] ?? 2) - (HEAT[b.reply_classification ?? "other"] ?? 2))
-      .map((r) => {
-        const ws = wsById.get(r.workspace_id);
-        const tag = LABEL[r.reply_classification ?? ""] ?? "balasan";
-        return `• [${tag}] ${who(one(r.contact as Person | Person[] | null), r.contact_email)} — ${ws?.name ?? ""}, ${ago(r.replied_at)}`;
-      });
+    const age = (r: { replied_at: string }) => Date.now() - Date.parse(r.replied_at);
+    const line = (r: NonNullable<typeof waiting>[number]) => {
+      const tag = LABEL[r.reply_classification ?? ""] ?? "balasan";
+      return `• [${tag}] ${who(one(r.contact as Person | Person[] | null), r.contact_email)} — ${wsById.get(r.workspace_id)?.name ?? ""}, ${ago(r.replied_at)}`;
+    };
+    const byHeat = (waiting ?? []).sort(
+      (a, b) => (HEAT[a.reply_classification ?? "other"] ?? 2) - (HEAT[b.reply_classification ?? "other"] ?? 2),
+    );
+    const fresh = byHeat.filter((r) => age(r) <= LATE_MS);
+    const late = byHeat.filter((r) => age(r) > LATE_MS && age(r) <= OLD_MS);
+    const old = byHeat.filter((r) => age(r) > OLD_MS);
+    // Leave notices need no answer, so they never count as late.
+    const lateCount = [...late, ...old].filter((r) => r.reply_classification !== "out_of_office").length;
+    const group = (title: string, rows: typeof byHeat, max = rows.length) =>
+      rows.length
+        ? `${title} (${rows.length})\n${rows.slice(0, max).map(line).join("\n")}${rows.length > max ? `\n• …dan ${rows.length - max} lainnya di inbox` : ""}`
+        : "";
+    const replyBlock = [
+      group("Baru masuk", fresh),
+      group("TELAT 1–7 hari, kejar hari ini", late),
+      group("TELAT lebih dari 7 hari", old, OLD_SHOWN),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
 
     const stalled = (leads ?? []).filter((l) => {
       const stages = (wsById.get(l.workspace_id)?.pipeline_stages ?? []) as Stage[];
@@ -112,18 +143,20 @@ export async function buildAndSendDigests(
         return `• ${w.name}: ${sent} terkirim, ${replied} dibalas, ${bounced} bounce (${pct}%)${bounced / sent > 0.05 ? "  ⚠ bounce tinggi" : ""}`;
       })
       .filter(Boolean);
+    const tidyLine = tidySummary((tidyRows ?? []) as TidyRow[]);
+    if (tidyLine) statLines.push(tidyLine);
 
-    if (!replyLines.length && !leadLines.length && !statLines.length) continue;
+    if (!byHeat.length && !leadLines.length && !statLines.length) continue;
 
     const hot = (waiting ?? []).filter((r) => r.reply_classification === "interested" || r.reply_classification === "question").length;
-    const subject = replyLines.length
-      ? `ColdReach: ${replyLines.length} balasan menunggu${hot ? ` (${hot} panas)` : ""}`
+    const subject = byHeat.length
+      ? `ColdReach: ${byHeat.length} balasan menunggu${hot ? ` (${hot} panas)` : ""}${lateCount ? `, ${lateCount} telat` : ""}`
       : "ColdReach: ringkasan harian";
     const text = [
       "Selamat pagi,",
       "",
-      replyLines.length
-        ? `BALASAN YANG BELUM DIBALAS (${replyLines.length})\n${replyLines.join("\n")}\nBuka inbox: ${appUrl}/inbox`
+      byHeat.length
+        ? `BALASAN YANG BELUM DIBALAS (${byHeat.length})\n\n${replyBlock}\n\nBuka inbox: ${appUrl}/inbox`
         : "Semua balasan sudah ditangani.",
       "",
       leadLines.length

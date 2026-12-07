@@ -81,3 +81,20 @@ assert.equal(mentionsMoney("Terima kasih, kami belum butuh saat ini"), false);
 assert.equal(mentionsMoney("border of the page"), false);
 
 console.log("check-inbox-tidy: ok");
+
+// Digest "kemarin" line: sums per rule, skips undone backlog runs.
+{
+  const { tidySummary } = await import("../src/lib/inbox-tidy.ts");
+  assert.equal(tidySummary([]), null);
+  assert.equal(
+    tidySummary([
+      { metadata: { rule: "bounce", count: 1200 } },
+      { metadata: { rule: "bounce", count: 4 } },
+      { metadata: { rule: "ooo", count: 3 } },
+      { metadata: { rule: "backlog", count: 500, undone_at: "2026-12-07" } },
+      { metadata: null },
+    ]),
+    "• Inbox dirapikan: 1.204 bounce, 3 balasan cuti diarsip (cek label ColdReach di Gmail)",
+  );
+  console.log("ok tidySummary");
+}

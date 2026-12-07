@@ -281,6 +281,7 @@ export async function pollRepliesForAccount(
       result.errors.push(`tidy: ${err instanceof Error ? err.message : "unknown"}`);
     }
   };
+  const archived = { ooo: [] as string[], lost: [] as string[] };
   // Archive one message unless the team marked it or it talks money; then
   // it only gets the label and stays in the inbox.
   const archiveOrLabel = (
@@ -293,6 +294,7 @@ export async function pollRepliesForAccount(
       if (!msg.id) return;
       if (archive && !hasManualMark(msg.labelIds, labels) && !mentionsMoney(replySnippet(text))) {
         await archiveMessages(gmail, labels, key, [msg.id]);
+        archived[key].push(msg.id);
       } else {
         await gmail.users.messages.modify({
           userId: "me",
@@ -304,6 +306,20 @@ export async function pollRepliesForAccount(
   for (let i = 0; i < candidateRows.length; i += CONCURRENCY) {
     const batch = candidateRows.slice(i, i + CONCURRENCY);
     await Promise.all(batch.map((cand) => processCandidate(cand)));
+  }
+  // Same audit row as the bounce poller, so the morning digest can count it.
+  for (const rule of ["ooo", "lost"] as const) {
+    const ids = archived[rule];
+    if (!ids.length) continue;
+    const { error } = await admin.from("activity_log").insert({
+      user_id: account.user_id,
+      workspace_id: account.workspace_id,
+      activity_type: "inbox_tidied",
+      entity_type: "email_account",
+      entity_id: account.id,
+      metadata: { rule, count: ids.length, message_ids: ids },
+    });
+    if (error) result.errors.push(`tidy log: ${error.message}`);
   }
 
   return result;

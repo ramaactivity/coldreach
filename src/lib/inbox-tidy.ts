@@ -77,3 +77,22 @@ export function hasManualMark(labelIds: string[] | null | undefined, labels: Tid
   const ours = new Set(Object.values(labels));
   return (labelIds ?? []).some((l) => l === "STARRED" || (l.startsWith("Label_") && !ours.has(l)));
 }
+
+export type TidyRow = { metadata: { rule?: string; count?: number; undone_at?: string } | null };
+
+/** "Kemarin" line for Beresin Inbox: what the pollers and the backlog button archived. */
+export function tidySummary(rows: TidyRow[]): string | null {
+  const sum: Record<string, number> = {};
+  for (const { metadata: m } of rows) {
+    if (!m?.rule || m.undone_at) continue;
+    sum[m.rule] = (sum[m.rule] ?? 0) + (m.count ?? 0);
+  }
+  const n = (k: string) => (sum[k] ?? 0).toLocaleString("id-ID");
+  const parts = [
+    sum.bounce && `${n("bounce")} bounce`,
+    sum.ooo && `${n("ooo")} balasan cuti`,
+    sum.lost && `${n("lost")} tolakan`,
+    sum.backlog && `${n("backlog")} dari tumpukan lama`,
+  ].filter(Boolean);
+  return parts.length ? `• Inbox dirapikan: ${parts.join(", ")} diarsip (cek label ColdReach di Gmail)` : null;
+}
