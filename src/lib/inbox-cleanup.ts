@@ -281,16 +281,20 @@ export async function undoLastBacklogRun(
 }
 
 /**
- * Once a day (bounce-poller tick at 07:00 WIB): new bounces, auto-replies
- * and ads/notifications leave the inbox under the same guards as the
- * backlog. Only the last 3 days (one missed day is caught up), so mail the
- * owner put back with "Kembalikan" is not archived again.
+ * New mail leaves the inbox under the same guards as the backlog: bounces
+ * on any bounce-poller tick that saw one, everything at 07:00 WIB (see the
+ * bounce-poller route). Only the last 3 days (one missed day is caught up),
+ * so mail the owner put back with "Kembalikan" is not archived again.
  */
-export async function tidyDaily(admin: SupabaseClient, account: TidyAccount): Promise<number> {
+export async function tidyInbox(
+  admin: SupabaseClient,
+  account: TidyAccount,
+  keys: BacklogKey[] = Object.keys(BACKLOG_QUERIES) as BacklogKey[],
+): Promise<number> {
   const gmail = await gmailClient(admin, account);
   let labels: TidyLabelIds | null = null;
   let total = 0;
-  for (const key of Object.keys(BACKLOG_QUERIES) as BacklogKey[]) {
+  for (const key of keys) {
     const ids = await listIds(gmail, `${BACKLOG_QUERIES[key]} newer_than:3d`, 1000);
     if (ids.length === 0) continue;
     labels ??= await ensureTidyLabels(gmail);

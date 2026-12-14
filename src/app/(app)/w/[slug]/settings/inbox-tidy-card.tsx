@@ -166,7 +166,7 @@ export function InboxTidyCard({
           </label>
           <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
             {auto
-              ? "Tiap pagi jam 07.00: bounce, balasan otomatis, iklan, dan notifikasi keluar dari inbox. Balasan prospek diberi label begitu masuk."
+              ? "Bounce keluar dari inbox begitu terdeteksi (dicek tiap 30 menit). Balasan otomatis, iklan, dan notifikasi dirapikan tiap pagi jam 07.00. Balasan prospek diberi label begitu masuk."
               : "Mati. Email baru dibiarkan apa adanya di inbox."}
           </p>
         </div>
