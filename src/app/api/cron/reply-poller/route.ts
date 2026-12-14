@@ -15,7 +15,8 @@ const ACTIVITY_LOOKBACK_DAYS = 30;
 /**
  * Cron-triggered reply poller. Runs every 30 min in production.
  * For each active email_account that has actually been used recently,
- * checks Gmail threads of recent sent campaign_recipients and marks replies.
+ * lists the mail that arrived in the last few days, matches it to campaign
+ * threads (any send age) and marks replies.
  *
  * Accounts that haven't sent anything in ACTIVITY_LOOKBACK_DAYS are skipped
  * entirely — no Gmail client, no token decrypt, no DB candidate query —
@@ -34,6 +35,9 @@ export async function GET(request: NextRequest) {
   }
 
   const admin = createAdminClient();
+  // One-off backfill: ?days=365 re-reads a year of inbound mail (Gmail only).
+  const daysParam = Number(request.nextUrl.searchParams.get("days"));
+  const days = Number.isInteger(daysParam) && daysParam > 0 ? Math.min(daysParam, 400) : undefined;
 
   const activityCutoff = new Date(
     Date.now() - ACTIVITY_LOOKBACK_DAYS * 24 * 3600 * 1000,
@@ -54,7 +58,7 @@ export async function GET(request: NextRequest) {
   // slow mailbox can't push the others past the function timeout.
   const results = await Promise.all(
     (accounts ?? []).map(async (account) => {
-      const r = await pollRepliesForAccount(admin, account);
+      const r = await pollRepliesForAccount(admin, account, days);
       // Replies the team already answered from Gmail/webmail → handled.
       const answered = await markOwnerReplies(admin, account).catch(() => 0);
       return { ...r, answered };

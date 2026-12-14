@@ -19,8 +19,14 @@ import {
   type TidyLabelIds,
 } from "@/lib/inbox-tidy";
 
+// IMAP's newest-sends window. Gmail starts from what arrived instead (see
+// inboundThreadIds): a newest-100 cap over ~2–4k sends a month meant a reply
+// that came more than a day after the send was never looked at.
 const REPLY_LOOKBACK_DAYS = 30;
 const MAX_RECIPIENTS_PER_ACCOUNT_PER_RUN = 100;
+// Gmail: how far back to list inbound mail each run (the cron runs every 30
+// min, so a few days of overlap). A one-off backfill passes a bigger window.
+const INBOUND_LOOKBACK_DAYS = 3;
 // Process candidates this many at a time. Gmail allows ~25 req/sec/user
 // (threads.get is 10 quota units; user has 250 units/sec budget). 8 keeps
 // us well under and slashes wall-clock — and therefore Provisioned Memory
@@ -55,6 +61,25 @@ type RecipientRow = {
   sent_at: string;
   ooo_detected_at: string | null;
 };
+const RECIPIENT_COLUMNS =
+  "id, user_id, workspace_id, contact_id, contact_email, gmail_message_id, gmail_thread_id, sent_at, ooo_detected_at";
+
+/** Threads that received mail from someone else in the last `days` days. */
+async function inboundThreadIds(gmail: gmail_v1.Gmail, days: number): Promise<string[]> {
+  const ids = new Set<string>();
+  let pageToken: string | undefined;
+  do {
+    const { data } = await gmail.users.messages.list({
+      userId: "me",
+      q: `newer_than:${days}d -from:me -in:sent -in:chats -in:drafts`,
+      maxResults: 500,
+      pageToken,
+    });
+    for (const m of data.messages ?? []) if (m.threadId) ids.add(m.threadId);
+    pageToken = data.nextPageToken ?? undefined;
+  } while (pageToken && ids.size < 20_000);
+  return [...ids];
+}
 
 export type ReplyPollResult = {
   account_email: string;
@@ -204,6 +229,7 @@ function extractBodyText(payload: unknown): string {
 export async function pollRepliesForAccount(
   admin: SupabaseClient,
   account: EmailAccountRow,
+  lookbackDays = INBOUND_LOOKBACK_DAYS,
 ): Promise<ReplyPollResult> {
   const result: ReplyPollResult = {
     account_email: account.email,
@@ -213,38 +239,28 @@ export async function pollRepliesForAccount(
     errors: [],
   };
 
-  const cutoff = new Date(
-    Date.now() - REPLY_LOOKBACK_DAYS * 24 * 3600 * 1000,
-  ).toISOString();
-
-  // Scope to the workspaces sending through this account (its own + any that
-  // borrow it, e.g. Hermes Sales): otherwise every account polls the same
-  // newest-100 rows of the whole user, so a busy workspace crowds out the
-  // others and threads 404 on the wrong mailbox.
-  let candidateQuery = admin
-    .from("campaign_recipients")
-    .select(
-      "id, user_id, workspace_id, contact_id, contact_email, gmail_message_id, gmail_thread_id, sent_at, ooo_detected_at",
-    )
-    .eq("user_id", account.user_id);
-  if (account.workspace_id) {
-    candidateQuery = candidateQuery.or(await ownRowsFilter(admin, account));
-  }
-  const { data: candidates } = await candidateQuery
-    .in("status", ["sent", "opened"])
-    .not("gmail_thread_id", "is", null)
-    // Recipients on leave stay in the window until they are back, so a real
-    // reply after a long leave is still caught.
-    .or(`sent_at.gte.${cutoff},ooo_until.gte.${wibDate(Date.now())}`)
-    .order("sent_at", { ascending: false })
-    .limit(MAX_RECIPIENTS_PER_ACCOUNT_PER_RUN);
-
-  if (!candidates || candidates.length === 0) {
-    return result;
-  }
-
   if (account.provider === "smtp" && account.smtp_config) {
-    await pollRepliesImap(admin, account, account.smtp_config, candidates as RecipientRow[], result);
+    const cutoff = new Date(
+      Date.now() - REPLY_LOOKBACK_DAYS * 24 * 3600 * 1000,
+    ).toISOString();
+    // Scope to the workspaces sending through this account (its own + any that
+    // borrow it, e.g. Hermes Sales).
+    let candidateQuery = admin
+      .from("campaign_recipients")
+      .select(RECIPIENT_COLUMNS)
+      .eq("user_id", account.user_id);
+    if (account.workspace_id) {
+      candidateQuery = candidateQuery.or(await ownRowsFilter(admin, account));
+    }
+    const { data: candidates } = await candidateQuery
+      .in("status", ["sent", "opened"])
+      .not("gmail_thread_id", "is", null)
+      // Recipients on leave stay in the window until they are back, so a real
+      // reply after a long leave is still caught.
+      .or(`sent_at.gte.${cutoff},ooo_until.gte.${wibDate(Date.now())}`)
+      .order("sent_at", { ascending: false })
+      .limit(MAX_RECIPIENTS_PER_ACCOUNT_PER_RUN);
+    await pollRepliesImap(admin, account, account.smtp_config, (candidates ?? []) as RecipientRow[], result);
     return result;
   }
 
@@ -264,10 +280,32 @@ export async function pollRepliesForAccount(
 
   const accountEmailLower = account.email.toLowerCase();
 
+  // Inbound-first: only campaign threads that actually received mail lately.
+  // Not scoped to email_account_id: rows can carry the wrong sender account
+  // (a Roche thread sent from this mailbox was logged under another), and the
+  // thread living in this mailbox is the proof it was sent from here.
+  const candidateRows: RecipientRow[] = [];
+  try {
+    const threadIds = await inboundThreadIds(gmail, lookbackDays);
+    for (let i = 0; i < threadIds.length; i += 150) {
+      const { data, error } = await admin
+        .from("campaign_recipients")
+        .select(RECIPIENT_COLUMNS)
+        .eq("user_id", account.user_id)
+        .in("status", ["sent", "opened"])
+        .in("gmail_thread_id", threadIds.slice(i, i + 150));
+      if (error) throw new Error(error.message);
+      candidateRows.push(...((data ?? []) as RecipientRow[]));
+    }
+  } catch (err) {
+    result.errors.push(`inbound: ${err instanceof Error ? err.message : "unknown"}`);
+    return result;
+  }
+  if (candidateRows.length === 0) return result;
+
   // Process candidates CONCURRENCY at a time. The per-candidate work is
   // I/O-bound (Gmail API + DB) so wall-clock collapses near-linearly with
   // parallelism, which is what Provisioned Memory is billed on.
-  const candidateRows = candidates as RecipientRow[];
   const oooThreads = new Set<string>();
   // "Beresin Inbox": label our own traffic, archive the noise. Labels are
   // looked up once per run, only when something needs one.
@@ -563,6 +601,31 @@ async function pollRepliesImap(
       !isLikelyDsnSubject(m.subject),
   );
   if (inbound.length === 0) return;
+
+  // The newest-100 window misses a late reply to an older send; add every
+  // open send to whoever just wrote in, whatever its age.
+  const senders = [...new Set(inbound.map((m) => m.from))];
+  const known = new Set(candidates.map((c) => c.id));
+  for (let i = 0; i < senders.length; i += 100) {
+    let q = admin
+      .from("campaign_recipients")
+      .select(RECIPIENT_COLUMNS)
+      .eq("user_id", account.user_id)
+      .in("status", ["sent", "opened"])
+      .in("contact_email", senders.slice(i, i + 100));
+    if (account.workspace_id) q = q.or(await ownRowsFilter(admin, account));
+    const { data, error } = await q;
+    if (error) {
+      result.errors.push(`IMAP candidates: ${error.message}`);
+      break;
+    }
+    for (const r of (data ?? []) as RecipientRow[]) {
+      if (!known.has(r.id)) {
+        known.add(r.id);
+        candidates.push(r);
+      }
+    }
+  }
 
   const oooThreads = new Set<string>();
   for (const cand of candidates) {
