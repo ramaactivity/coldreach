@@ -43,7 +43,7 @@ function smtpTransport(email: string, cfg: SmtpConfig, password: string) {
   });
 }
 
-function imapClient(email: string, cfg: SmtpConfig, password: string) {
+export function imapClient(email: string, cfg: SmtpConfig, password: string) {
   return new ImapFlow({
     host: cfg.imap_host,
     port: cfg.imap_port,

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { pollBouncesForAccount } from "@/lib/bounce-detector";
 import { tidyInbox } from "@/lib/inbox-cleanup";
+import { tidyImap } from "@/lib/imap-tidy";
 import { runBounceBreaker } from "@/lib/quota-ramp";
 import { startOfTodayWibIso } from "@/lib/quota-reset";
 
@@ -68,7 +69,16 @@ export async function GET(request: NextRequest) {
   const results = await Promise.all(
     (accounts ?? []).map(async (account) => {
       const r = await pollBouncesForAccount(admin, account, days);
-      if (account.provider === "smtp" || account.inbox_tidy === false) return r;
+      if (account.inbox_tidy === false) return r;
+      if (account.provider === "smtp") {
+        // Hostinger: folders, once a day (no cheap per-tick search to gate on).
+        if (!tidyTick) return r;
+        const tidied = await tidyImap(admin, account, 4).catch((err) => {
+          r.errors.push(`tidy: ${err instanceof Error ? err.message : "unknown"}`);
+          return 0;
+        });
+        return { ...r, tidied };
+      }
       if (!tidyTick && r.scanned === 0) return r;
       const tidied = await tidyInbox(admin, account, tidyTick ? undefined : ["bounce"]).catch((err) => {
         r.errors.push(`tidy: ${err instanceof Error ? err.message : "unknown"}`);
