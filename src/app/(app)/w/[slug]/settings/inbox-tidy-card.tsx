@@ -86,7 +86,7 @@ export function InboxTidyCard({
     const ok = await confirm({
       title: `Beresin ${fmt(toArchive)} email?`,
       description:
-        "Bounce, balasan otomatis, iklan, dan notifikasi dipindah dari inbox ke label ColdReach. Tidak ada yang dihapus, dan semuanya bisa dikembalikan.",
+        "Bounce, balasan otomatis, iklan, notifikasi, dan tawaran vendor dipindah dari inbox ke label ColdReach. Tidak ada yang dihapus, dan semuanya bisa dikembalikan.",
       confirmLabel: "Beresin",
     });
     if (!ok) return;
@@ -166,7 +166,7 @@ export function InboxTidyCard({
           </label>
           <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
             {auto
-              ? "Bounce keluar dari inbox begitu terdeteksi (dicek tiap 30 menit). Balasan otomatis, iklan, dan notifikasi dirapikan tiap pagi jam 07.00. Balasan prospek diberi label begitu masuk; email lain yang menunggu jawaban (klien, undangan tender) diberi label tiap pagi."
+              ? "Bounce keluar dari inbox begitu terdeteksi (dicek tiap 30 menit). Balasan otomatis, iklan, notifikasi, dan tawaran vendor dirapikan tiap pagi jam 07.00. Balasan prospek diberi label begitu masuk; email lain yang menunggu jawaban (klien, undangan tender) diberi label tiap pagi."
               : "Mati. Email baru dibiarkan apa adanya di inbox."}
           </p>
         </div>

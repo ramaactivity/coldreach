@@ -118,6 +118,52 @@ const AUTO_SENDER_RX =
 const OPPORTUNITY_RX =
   /tender|pengadaan|\brfq\b|\brfp\b|request for quotation|invitation to (bid|quote)|permintaan penawaran|minta penawaran|pendaftaran vendor|vendor registration|catering service provider/i;
 
+// Cold sales pitches typed by people (suppliers, web agencies, job boards'
+// sales reps). No AI: a thread we never wrote in that offers something (by
+// subject, opening line or a known sales platform), unless it is a reply,
+// a tender, reads like a client asking, or answers our own offer (prospects
+// sometimes start a new thread for that). Gmail narrows the list; isPitch()
+// decides.
+export const PITCH_QUERY = `in:inbox -from:me -is:starred -category:promotions -category:social (subject:(penawaran OR "kerja sama" OR kerjasama OR partnership OR supplier OR pemasok OR pasokan OR website OR aplikasi OR optimasi OR "cuci gudang" OR cuci_gudang OR katalog OR award OR penghargaan OR "khusus customer") OR from:(jobstreet.com OR glints.com OR mekari.com) OR "kami menawarkan" OR "ingin menawarkan" OR "award magazine" OR "bagian procurement")`;
+const PITCH_SUBJECT_RX =
+  /penawaran|kerja ?sama|partnership|supplier|pemasok|pasokan|website|aplikasi|optimasi|cuci.?gudang|katalog|award|penghargaan|khusus customer/i;
+const PITCH_SENDER_RX = /@(jobstreet\.com|glints\.com|mekari\.com)$/i;
+const PITCH_OPENER_RX = /kami menawarkan|ingin menawarkan|award magazine|bagian procurement/i;
+const CLIENT_SUBJECT_RX =
+  /\bre:|permintaan|minta|request|inquiry|enquiry|tanya|quotation|\brfq\b|pesan|booking|sewa|harga|price|acara|event|wedding|pernikahan|gathering|tender|pengadaan/i;
+const ANSWERS_US_RX =
+  /terima ?kasih atas|menanggapi|tertarik|interested|ingin (memesan|pesan)|mau pesan|membutuhkan (jasa )?(catering|katering|photobooth)/i;
+
+export function isPitch(subject: string, snippet: string, from: string): boolean {
+  if (CLIENT_SUBJECT_RX.test(subject) || OPPORTUNITY_RX.test(subject) || ANSWERS_US_RX.test(snippet)) return false;
+  return PITCH_SUBJECT_RX.test(subject) || PITCH_SENDER_RX.test(from) || PITCH_OPENER_RX.test(snippet);
+}
+
+const headerOf = (m: gmail_v1.Schema$Message, name: string) =>
+  m.payload?.headers?.find((h) => h.name?.toLowerCase() === name)?.value ?? "";
+const addressOf = (from: string) => from.replace(/.*</, "").replace(/>.*/, "").trim();
+
+/** Inbox message ids of pitch threads from the last `days` days. */
+export async function findPitches(gmail: gmail_v1.Gmail, days: number): Promise<string[]> {
+  const { data } = await gmail.users.threads.list({ userId: "me", q: `${PITCH_QUERY} newer_than:${days}d`, maxResults: 500 });
+  const ids: string[] = [];
+  const threads = (data.threads ?? []).flatMap((t) => (t.id ? [t.id] : []));
+  for (let i = 0; i < threads.length; i += 5) {
+    await Promise.all(
+      threads.slice(i, i + 5).map(async (id) => {
+        const { data: t } = await gmail.users.threads.get({ userId: "me", id, format: "metadata", metadataHeaders: ["From", "Subject"] });
+        const msgs = (t.messages ?? []).filter((m) => !m.labelIds?.includes("DRAFT"));
+        const first = msgs[0];
+        // We wrote in it, or someone starred/labelled it: not a cold pitch.
+        if (!first || msgs.some((m) => m.labelIds?.some((l) => l === "SENT" || l === "STARRED" || l.startsWith("Label_")))) return;
+        if (!isPitch(headerOf(first, "subject"), first.snippet ?? "", addressOf(headerOf(first, "from")))) return;
+        for (const m of msgs) if (m.id && m.labelIds?.includes("INBOX")) ids.push(m.id);
+      }),
+    );
+  }
+  return ids;
+}
+
 /**
  * Mail outside campaigns waits for an answer too (a client writing in, a
  * thread the team started by hand, a tender invite) but only campaign
@@ -282,6 +328,11 @@ export async function cleanBacklogRound(
       );
     }
     hotThreads.push(...(await labelWaitingThreads(gmail, labels, 90)));
+    const pitches = await findPitches(gmail, 365);
+    if (pitches.length) {
+      await archiveMessages(gmail, labels, "promo", pitches);
+      touched.promo.push(...pitches);
+    }
   }
 
   const archived = total();
@@ -399,6 +450,20 @@ export async function tidyInbox(
   if (keys.length === Object.keys(BACKLOG_QUERIES).length) {
     labels ??= await ensureTidyLabels(gmail);
     await labelWaitingThreads(gmail, labels, 3);
+    const pitches = await findPitches(gmail, 3);
+    if (pitches.length) {
+      await archiveMessages(gmail, labels, "promo", pitches);
+      const { error } = await admin.from("activity_log").insert({
+        user_id: account.user_id,
+        workspace_id: account.workspace_id,
+        activity_type: "inbox_tidied",
+        entity_type: "email_account",
+        entity_id: account.id,
+        metadata: { rule: "promo", count: pitches.length, message_ids: pitches },
+      });
+      if (error) throw new Error(`log: ${error.message}`);
+      total += pitches.length;
+    }
   }
   return total;
 }
