@@ -32,7 +32,7 @@ const GUARD = "-is:starred has:nouserlabels -from:me";
 // Money, hiring, LinkedIn person messages, tender/procurement, expiry,
 // storage-full and action-needed subjects, and procurement portals, still
 // keep a message in the inbox.
-const AUTOMATED = `from:(noreply OR no-reply OR donotreply OR do-not-reply OR notifications OR notification OR notify OR alerts OR newsletter OR "support@apollo.io" OR "mail.apollo.io") -from:(procurement OR sourcing OR coupahost OR ariba OR vms OR eproc OR out-of-quota) older_than:1d -subject:{invoice tagihan pembayaran payment transfer pesanan order booking kwitansi faktur receipt struk "bukti bayar" refund "freelance crew" lamar melamar pelamar kandidat lowongan applicant application rekrutmen "sent you a message" "new message" "waiting for your response" "messages to" "mengirimi anda pesan" "pesan baru" "menunggu balasan" "action required" "tindakan diperlukan" expire expired expiration kedaluwarsa renew perpanjang suspend suspended diblokir failed gagal penuh tender pengadaan sourcing rfq rfp quotation "invitation to" undangan rekanan vendor "share request" "shared with you" membagikan "berhenti menerima" "tidak dapat lagi" "stop receiving" penyimpanan storage kuota quota dibatalkan cancelled canceled}`;
+const AUTOMATED = `from:(noreply OR no-reply OR donotreply OR do-not-reply OR notifications OR notification OR notify OR alerts OR newsletter OR welcome OR updates OR marketing OR digest OR "support@apollo.io" OR "mail.apollo.io") -from:(procurement OR sourcing OR coupahost OR ariba OR vms OR eproc OR out-of-quota) older_than:1d -subject:{invoice tagihan pembayaran payment transfer pesanan order booking kwitansi faktur receipt struk "bukti bayar" refund "freelance crew" lamar melamar pelamar kandidat lowongan applicant application rekrutmen "sent you a message" "new message" "waiting for your response" "messages to" "mengirimi anda pesan" "pesan baru" "menunggu balasan" "action required" "tindakan diperlukan" expire expired expiration kedaluwarsa renew perpanjang suspend suspended diblokir failed gagal penuh tender pengadaan sourcing rfq rfp quotation "invitation to" undangan rekanan vendor "share request" "shared with you" membagikan "berhenti menerima" "tidak dapat lagi" "stop receiving" penyimpanan storage kuota quota dibatalkan cancelled canceled}`;
 export const BACKLOG_QUERIES = {
   bounce: `in:inbox from:(mailer-daemon OR postmaster OR mdaemon) ${GUARD}`,
   // Ads, social and app notifications. Gmail's "important" marker, money
@@ -116,7 +116,7 @@ async function waitingReplies(admin: SupabaseClient, account: TidyAccount) {
 const AUTO_SENDER_RX =
   /(^|[.+_-])(no-?reply|donotreply|do-not-reply|notifications?|notify|alerts?|newsletter|mailer-daemon|postmaster)([.+_-]|@)/i;
 const OPPORTUNITY_RX =
-  /tender|pengadaan|\brfq\b|\brfp\b|request for quotation|invitation to (bid|quote)|permintaan penawaran|minta penawaran|pendaftaran vendor|vendor registration/i;
+  /tender|pengadaan|\brfq\b|\brfp\b|request for quotation|invitation to (bid|quote)|permintaan penawaran|minta penawaran|pendaftaran vendor|vendor registration|catering service provider/i;
 
 /**
  * Mail outside campaigns waits for an answer too (a client writing in, a
@@ -163,6 +163,9 @@ export async function labelWaitingThreads(
       precedence: head(last, "precedence"),
     });
     if (auto) return;
+    // Campaign threads (our sends carry List-Unsubscribe) belong to the reply
+    // detector and the in-app inbox, which may have marked them handled.
+    if (msgs.some((m) => m.labelIds?.includes("SENT") && head(m, "list-unsubscribe"))) return;
     const tookPart = msgs.some((m) => m.labelIds?.includes("SENT"));
     if (!tookPart && !OPPORTUNITY_RX.test(head(msgs[0], "subject"))) return;
     await gmail.users.threads.modify({
