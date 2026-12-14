@@ -4,6 +4,10 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 // maxOutputTokens, so with a tiny budget the label came back empty and every
 // reply silently fell through to "other" — breaking lead classification.
 const MODEL_NAME = "gemini-2.5-flash-lite";
+// A hung call (seen on the exhausted free tier) held the 30 s reply-poller
+// past its limit. Timeouts aren't retried: the reply is still recorded,
+// just unclassified, and lands in "Perlu Dibalas".
+const REQUEST_OPTIONS = { timeout: 6_000 };
 
 async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
   let lastErr: unknown;
@@ -84,7 +88,7 @@ export async function classifyReply(
         temperature: 0.1,
         maxOutputTokens: 40,
       },
-    });
+    }, REQUEST_OPTIONS);
     const prompt = buildPrompt(replyText);
     const result = await withRetry(() => model.generateContent(prompt));
     const raw = result.response.text().trim().toLowerCase();
@@ -117,7 +121,7 @@ export async function extractReturnDate(
     const model = getClient().getGenerativeModel({
       model: MODEL_NAME,
       generationConfig: { temperature: 0, maxOutputTokens: 20 },
-    });
+    }, REQUEST_OPTIONS);
     const prompt = `Email berikut adalah auto-reply out-of-office / cuti. Email diterima pada ${receivedIso.slice(0, 10)} (zona WIB).
 
 Tentukan tanggal yang disebut sebagai akhir cuti ATAU tanggal kembali ke kantor (pakai yang disebut di teks, jangan ditambah/dikurangi).
