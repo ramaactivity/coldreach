@@ -97,8 +97,11 @@ export default async function ContactsPage({
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const hasFilter = Boolean(sp.q || sp.tag || sp.stage || sp.segment);
   const fmt = (n: number) => n.toLocaleString("id-ID");
-  const pct = (n: number, base: number) =>
-    base > 0 ? Math.round((n / base) * 100) : 0;
+  // "<1" so a real 25-of-27k count never reads as "0%".
+  const pct = (n: number, base: number) => {
+    const p = base > 0 ? Math.round((n / base) * 100) : 0;
+    return p === 0 && n > 0 ? "<1" : String(p);
+  };
 
   return (
     <div className="mx-auto w-full max-w-7xl px-6 py-8 lg:px-8 pb-32">
