@@ -408,6 +408,8 @@ export async function pollBouncesForAccount(
   admin: SupabaseClient,
   account: EmailAccountRow,
   windowDays: number = DEFAULT_BOUNCE_WINDOW_DAYS,
+  /** IMAP only: raise for a one-off backfill of an older window. */
+  maxBounces: number = MAX_BOUNCES_PER_RUN,
 ): Promise<BouncePollResult> {
   const result: BouncePollResult = {
     account_email: account.email,
@@ -426,7 +428,7 @@ export async function pollBouncesForAccount(
   try {
     fetched =
       account.provider === "smtp" && account.smtp_config
-        ? await fetchImapBounces(account.email, account.smtp_config, windowDays)
+        ? await fetchImapBounces(account.email, account.smtp_config, windowDays, maxBounces)
         : await fetchGmailBounces(admin, account, windowDays);
   } catch (err) {
     result.errors.push(err instanceof Error ? err.message : "unknown");
@@ -792,15 +794,20 @@ async function fetchImapBounces(
   email: string,
   cfg: SmtpConfig,
   windowDays: number,
+  maxBounces: number,
 ): Promise<FetchedBounce[]> {
-  const inbox = await fetchRecentInbox(email, cfg, windowDays);
+  // Hostinger files many DSNs (MailChannels relay) under Junk: read both.
+  const inbox = [
+    ...(await fetchRecentInbox(email, cfg, windowDays)),
+    ...(await fetchRecentInbox(email, cfg, windowDays, 300, "junk")).map((m) => ({ ...m, uid: -m.uid })),
+  ].sort((a, b) => a.date.getTime() - b.date.getTime());
   const domain = email.split("@")[1]?.toLowerCase() ?? "";
   const idRx = /<[^<>\s]+@([^<>\s]+)>/g;
   return inbox
     .filter((m) => DSN_SENDER_RX.test(m.from) || DSN_SUBJECT_RX.test(m.subject))
-    .slice(-MAX_BOUNCES_PER_RUN)
+    .slice(-maxBounces)
     .map((m) => ({
-      id: `imap:${m.uid}`,
+      id: m.uid < 0 ? `imap:junk:${-m.uid}` : `imap:${m.uid}`,
       subject: m.subject,
       body: `${m.text}\n${m.raw}`,
       threadIds: Array.from(

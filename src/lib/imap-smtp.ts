@@ -97,27 +97,30 @@ export async function verifySmtpImap(
 
 /**
  * Parsed messages from the last `sinceDays` days, newest last. Reads INBOX by
- * default; `folder: "sent"` reads the Sent folder (special-use \Sent, found
- * by flag because servers name it "Sent", "INBOX.Sent", …).
+ * default; `folder: "sent"` / `"junk"` read the Sent / Junk folder (found by
+ * special-use flag because servers name it "Sent", "INBOX.Sent", …).
  */
 export async function fetchRecentInbox(
   email: string,
   cfg: SmtpConfig,
   sinceDays: number,
   max = 300,
-  folder: "inbox" | "sent" = "inbox",
+  folder: "inbox" | "sent" | "junk" = "inbox",
 ): Promise<InboxMessage[]> {
   const client = imapClient(email, cfg, decrypt(cfg.password_encrypted));
   await client.connect();
   const out: InboxMessage[] = [];
   try {
     let path = "INBOX";
-    if (folder === "sent") {
+    if (folder !== "inbox") {
       const boxes = await client.list();
-      const sent = boxes.find((b) => b.specialUse === "\\Sent") ??
-        boxes.find((b) => /(^|\.)sent( (items|messages))?$/i.test(b.path));
-      if (!sent) return out;
-      path = sent.path;
+      const box = folder === "sent"
+        ? boxes.find((b) => b.specialUse === "\\Sent") ??
+          boxes.find((b) => /(^|\.)sent( (items|messages))?$/i.test(b.path))
+        : boxes.find((b) => b.specialUse === "\\Junk") ??
+          boxes.find((b) => /(^|\.)(junk|spam)$/i.test(b.path));
+      if (!box) return out;
+      path = box.path;
     }
     const lock = await client.getMailboxLock(path);
     try {
