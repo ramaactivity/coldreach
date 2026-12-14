@@ -104,6 +104,7 @@ function cwdJoinFor(filter: ContactsFilter): "!inner" | "!left" {
     !!filter.lead_stage_id ||
     filter.segment === "never_contacted" ||
     filter.segment === "replied" ||
+    filter.segment === "bounced" ||
     filter.segment === "stale_30d";
   return needsInner ? "!inner" : "!left";
 }
@@ -189,7 +190,8 @@ export async function listContacts(
         query = query.gt("contact_workspace_data.total_replies", 0);
         break;
       case "bounced":
-        query = query.eq("status", "bounced");
+        // This workspace's bounces, not the account-wide contacts.status.
+        query = query.gt("contact_workspace_data.total_bounces", 0);
         break;
       case "stale_30d": {
         const cutoff = new Date(
@@ -358,7 +360,8 @@ export async function listAllContactsForExport(
         query = query.gt("contact_workspace_data.total_replies", 0);
         break;
       case "bounced":
-        query = query.eq("status", "bounced");
+        // This workspace's bounces, not the account-wide contacts.status.
+        query = query.gt("contact_workspace_data.total_bounces", 0);
         break;
       case "stale_30d": {
         const cutoff = new Date(
@@ -492,10 +495,10 @@ export async function getContactStats(
     // Not active(): bounces are auto-archived, so the active base never holds them.
     supabase
       .from("contact_workspace_data")
-      .select("id, contacts!inner(deleted_at, status)", { count: "exact", head: true })
+      .select("id, contacts!inner(deleted_at)", { count: "exact", head: true })
       .eq("workspace_id", workspace.id)
       .is("contacts.deleted_at", null)
-      .eq("contacts.status", "bounced"),
+      .gt("total_bounces", 0),
     active().lt("last_contacted_at", cutoff30),
     // Archived is user-scoped (cumulative across workspaces), same
     // semantics as the dashboard's "Archived" tile.

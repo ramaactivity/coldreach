@@ -165,7 +165,7 @@ export default async function ContactsPage({
             value={fmt(stats.bounced)}
             icon={AlertOctagon}
             tone={stats.bounced > 0 ? "red" : "default"}
-            hint="alamat mati, semua workspace"
+            hint="dari kiriman workspace ini"
           />
         </Link>
       </div>
