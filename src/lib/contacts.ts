@@ -149,7 +149,9 @@ export async function listContacts(
 
   // Archived contacts are hidden by default. Only the dedicated 'archived'
   // segment includes them (handled below).
-  if (filter.segment !== "archived") {
+  // Bounced contacts are auto-archived by suppression, so that segment must
+  // see archived rows too or it is always empty.
+  if (filter.segment !== "archived" && filter.segment !== "bounced") {
     query = query.is("archived_at", null);
   }
 
@@ -325,7 +327,9 @@ export async function listAllContactsForExport(
     .is("deleted_at", null)
     .eq("contact_workspace_data.workspace_id", workspace.id);
 
-  if (filter.segment !== "archived") {
+  // Bounced contacts are auto-archived by suppression, so that segment must
+  // see archived rows too or it is always empty.
+  if (filter.segment !== "archived" && filter.segment !== "bounced") {
     query = query.is("archived_at", null);
   }
 
@@ -485,7 +489,13 @@ export async function getContactStats(
     active(),
     active().is("last_contacted_at", null),
     active().gt("total_replies", 0),
-    active().eq("contacts.status", "bounced"),
+    // Not active(): bounces are auto-archived, so the active base never holds them.
+    supabase
+      .from("contact_workspace_data")
+      .select("id, contacts!inner(deleted_at, status)", { count: "exact", head: true })
+      .eq("workspace_id", workspace.id)
+      .is("contacts.deleted_at", null)
+      .eq("contacts.status", "bounced"),
     active().lt("last_contacted_at", cutoff30),
     // Archived is user-scoped (cumulative across workspaces), same
     // semantics as the dashboard's "Archived" tile.

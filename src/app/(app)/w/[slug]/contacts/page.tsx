@@ -162,7 +162,7 @@ export default async function ContactsPage({
             value={fmt(stats.bounced)}
             icon={AlertOctagon}
             tone={stats.bounced > 0 ? "red" : "default"}
-            hint={`${pct(stats.bounced, stats.active_total)}% dari aktif`}
+            hint="alamat mati, semua workspace"
           />
         </Link>
       </div>
