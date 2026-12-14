@@ -29,10 +29,11 @@ export const BACKLOG_QUERIES = {
   bounce: `in:inbox from:(mailer-daemon OR postmaster OR mdaemon) ${GUARD}`,
   // Ads, social and app notifications. Gmail's "important" marker, money
   // words, security/action-needed/outage subjects, hiring mail (crew
-  // sign-ups, job applicants) and LinkedIn messages from people keep a
+  // sign-ups, job applicants) and messages from people relayed by LinkedIn
+  // (subject-based: messages-noreply@ also sends the "you may know" spam) keep a
   // message in the inbox: better one that slips through than a lost invoice
   // or OTP. Updates wait a day first.
-  promo: `in:inbox -is:important ${GUARD} -from:messages-noreply@linkedin.com -subject:{down otp "verification code" "kode verifikasi" password "kata sandi" "security alert" keamanan "sign-in" login "tindakan diperlukan" "action required" failed gagal penuh expire expired kedaluwarsa suspend diblokir "berhenti menerima" "freelance crew" lamar melamar pelamar kandidat lowongan applicant application rekrutmen} ({category:promotions category:social} OR (category:updates older_than:1d -{invoice tagihan pembayaran payment transfer pesanan order booking kwitansi faktur receipt struk "bukti bayar" refund}))`,
+  promo: `in:inbox -is:important ${GUARD} -subject:{"sent you a message" "new message" "waiting for your response" "messages to" "mengirimi anda pesan" "pesan baru" "menunggu balasan" down otp "verification code" "kode verifikasi" password "kata sandi" "security alert" keamanan "sign-in" login "tindakan diperlukan" "action required" failed gagal penuh expire expired kedaluwarsa suspend diblokir "berhenti menerima" "freelance crew" lamar melamar pelamar kandidat lowongan applicant application rekrutmen} ({category:promotions category:social} OR (category:updates older_than:1d -{invoice tagihan pembayaran payment transfer pesanan order booking kwitansi faktur receipt struk "bukti bayar" refund}))`,
   ooo: `in:inbox subject:("automatic reply" OR "auto reply" OR autoreply OR "auto-reply" OR "out of office" OR "balasan otomatis" OR "sedang cuti" OR "tidak di kantor" OR "di luar kantor" OR "annual leave" OR "on leave") -subject:(invoice OR tagihan OR pembayaran OR pesanan OR order OR booking) ${GUARD}`,
 } as const;
 type BacklogKey = keyof typeof BACKLOG_QUERIES;
