@@ -184,7 +184,6 @@ export function Sidebar({
       >
         <Link
           href="/dashboard"
-          prefetch={true}
           className={cn(
             "group flex items-center gap-2 text-[15px] font-semibold text-ink transition-opacity hover:opacity-80",
             collapsed && "md:hidden",
@@ -259,7 +258,6 @@ export function Sidebar({
                     <div className="flex items-center">
                       <Link
                         href={item.href}
-                        prefetch={true}
                         aria-current={selfPill ? "page" : undefined}
                         className={cn(
                           navItemClass(selfPill),
@@ -311,7 +309,6 @@ export function Sidebar({
                             <li key={c.href + c.label}>
                               <Link
                                 href={c.href}
-                                prefetch={true}
                                 aria-current={childActive(c.href) ? "page" : undefined}
                                 className={subItemClass(childActive(c.href))}
                               >
@@ -373,7 +370,6 @@ export function Sidebar({
       <div className="px-3 pb-2 pt-1">
         <Link
           href={settingsHref}
-          prefetch={true}
           aria-current={sectionActive(settingsHref) ? "page" : undefined}
           className={cn(
             navItemClass(sectionActive(settingsHref)),

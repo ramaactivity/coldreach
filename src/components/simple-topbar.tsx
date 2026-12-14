@@ -7,22 +7,21 @@ export function SimpleTopbar({ email }: { email: string }) {
     <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-surface px-6 py-3">
       <Link
         href="/dashboard"
-        prefetch={true}
         className="flex items-center gap-2 text-[15px] font-semibold text-ink transition-opacity hover:opacity-80"
       >
         <span className="inline-block size-2 shrink-0 rounded-full bg-accent" />
         ColdReach
       </Link>
       <div className="flex items-center gap-2">
-        <ButtonLink href="/health" prefetch variant="secondary" size="sm">
+        <ButtonLink href="/health" variant="secondary" size="sm">
           <HeartPulse className="h-3.5 w-3.5" />
           <span>Kesehatan</span>
         </ButtonLink>
-        <ButtonLink href="/holidays" prefetch variant="secondary" size="sm">
+        <ButtonLink href="/holidays" variant="secondary" size="sm">
           <CalendarOff className="h-3.5 w-3.5" />
           <span>Libur</span>
         </ButtonLink>
-        <ButtonLink href="/inbox" prefetch variant="secondary" size="sm">
+        <ButtonLink href="/inbox" variant="secondary" size="sm">
           <Inbox className="h-3.5 w-3.5" />
           <span>Inbox</span>
         </ButtonLink>

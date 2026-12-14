@@ -34,7 +34,7 @@ export async function ApolloCreditNotice({ slug }: { slug: string }) {
 
   if (credit.unusedHint) {
     return (
-      <Link href={href} prefetch className="mb-6 block">
+      <Link href={href} className="mb-6 block">
         <Notice
           tone="warning"
           icon={<Coins className="h-4 w-4" />}
@@ -51,7 +51,7 @@ export async function ApolloCreditNotice({ slug }: { slug: string }) {
   }
 
   return (
-    <Link href={href} prefetch className="mb-6 block">
+    <Link href={href} className="mb-6 block">
       <Notice
         tone="accent"
         icon={<Coins className="h-4 w-4" />}

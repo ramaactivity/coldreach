@@ -101,7 +101,6 @@ export async function HolidayNotice() {
         )}
         <Link
           href="/holidays"
-          prefetch={true}
           className="mt-2 inline-block text-xs font-medium text-accent-text underline-offset-2 hover:underline"
         >
           Kelola hari libur →
