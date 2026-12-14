@@ -49,7 +49,7 @@ export default async function DashboardPage() {
       .eq("user_id", user.id)
       .is("deleted_at", null)
       .is("archived_at", null),
-    getApolloCreditStatus(supabase, user.id).catch(() => null),
+    getApolloCreditStatus(user.id).catch(() => null),
   ]);
 
   const t = allStats.reduce(

@@ -27,7 +27,8 @@ export async function importApolloIds(
   userId: string,
   workspaceId: string,
   apolloIds: string[],
-  opts: { tags?: string[] } = {},
+  /** logMeta is merged into the apollo_credits_used log row (e.g. source, persona). */
+  opts: { tags?: string[]; logMeta?: Record<string, unknown> } = {},
 ): Promise<ImportResult> {
   const found = apolloIds.length;
   if (found === 0) return { found: 0, deduped: 0, imported: 0, credits_used: 0 };
@@ -150,7 +151,7 @@ export async function importApolloIds(
       workspace_id: workspaceId,
       activity_type: "apollo_credits_used",
       entity_type: "contacts",
-      metadata: { count: creditsUsed, imported, found },
+      metadata: { count: creditsUsed, imported, found, ...opts.logMeta },
     });
     if (logErr) console.error("apollo_credits_used log failed:", logErr.message);
   }

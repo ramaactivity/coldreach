@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
       queuesBySlug.set(q.workspaces.slug, list);
     }
 
-    const credit = await getApolloCreditStatus(admin, userId);
+    const credit = await getApolloCreditStatus(userId);
     const nextResetMs = Date.parse(`${credit.nextResetIso}T00:00:00Z`) - WIB_OFFSET_MS;
     const msLeft = nextResetMs - Date.now();
     const burn = msLeft <= BURN_WINDOW_MS;
@@ -129,6 +129,7 @@ export async function GET(request: NextRequest) {
         }
         const res = await importApolloIds(admin, userId, cfg.workspace_id, ids, {
           tags: [personaTag(persona)],
+          logMeta: { source: "auto", persona: persona.name },
         });
         spent += res.credits_used ?? 0;
         imported += res.imported ?? 0;

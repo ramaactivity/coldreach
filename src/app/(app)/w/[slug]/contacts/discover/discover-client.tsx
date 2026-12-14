@@ -44,6 +44,7 @@ export function DiscoverClient({
   credit,
   personas,
   disabled,
+  history,
 }: {
   slug: string;
   presetTitles: string;
@@ -51,6 +52,8 @@ export function DiscoverClient({
   credit: ApolloCreditStatus;
   personas: ApolloPersona[];
   disabled: boolean;
+  /** Server-rendered auto-source history, shown under the credit meter. */
+  history?: React.ReactNode;
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -352,6 +355,8 @@ export function DiscoverClient({
           </span>
         </div>
       </Card>
+
+      {history}
 
       {/* ── Search builder ───────────────────────────────────────── */}
       <Card className="p-5">

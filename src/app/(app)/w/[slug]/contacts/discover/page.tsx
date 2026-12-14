@@ -4,9 +4,10 @@ import { ArrowLeft, Sparkles, AlertCircle } from "lucide-react";
 import { getWorkspaceBySlug } from "@/lib/workspaces";
 import { requireCurrentUser } from "@/lib/supabase/session-helpers";
 import { createClient } from "@/lib/supabase/server";
-import { getApolloCreditStatus } from "@/lib/apollo-credits";
+import { getApolloCreditStatus, getAutoSourceHistory } from "@/lib/apollo-credits";
 import { PageHeader } from "@/components/ui/page-header";
 import { DiscoverClient } from "./discover-client";
+import { AutoSourceHistory } from "./auto-source-history";
 import type { ApolloPersona } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +46,10 @@ export default async function DiscoverPage({
   if (!workspace) notFound();
 
   const supabase = await createClient();
-  const credit = await getApolloCreditStatus(supabase, user.id);
+  const [credit, history] = await Promise.all([
+    getApolloCreditStatus(user.id),
+    getAutoSourceHistory(user.id),
+  ]);
   const apiKeyConfigured = !!process.env.APOLLO_API_KEY;
 
   // Saved personas (named presets) live in users.preferences.
@@ -104,6 +108,7 @@ export default async function DiscoverPage({
         credit={credit}
         personas={personas}
         disabled={!apiKeyConfigured}
+        history={<AutoSourceHistory days={history} />}
       />
     </div>
   );

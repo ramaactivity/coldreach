@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Coins, Sparkles } from "lucide-react";
 import { requireCurrentUser } from "@/lib/supabase/session-helpers";
-import { createClient } from "@/lib/supabase/server";
 import { getApolloCreditStatus } from "@/lib/apollo-credits";
 import { Notice } from "@/components/ui";
 
@@ -18,8 +17,7 @@ export async function ApolloCreditNotice({ slug }: { slug: string }) {
   let credit;
   try {
     const user = await requireCurrentUser();
-    const supabase = await createClient();
-    credit = await getApolloCreditStatus(supabase, user.id);
+    credit = await getApolloCreditStatus(user.id);
   } catch {
     return null;
   }

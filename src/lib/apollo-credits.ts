@@ -1,5 +1,7 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { foldAutoSourceDays, type AutoSourceDay, type CreditLogRow } from "@/lib/apollo-history";
+
+export type { AutoSourceDay };
 
 // Apollo credit estimate. Apollo's live balance isn't exposed via API, so we
 // estimate: start from the monthly limit (or a manual sync baseline) and
@@ -31,17 +33,20 @@ function wibMidnightUtc(y: number, m0: number, day: number): number {
   return Date.UTC(y, m0, day) - WIB_OFFSET_MS;
 }
 
-export async function getApolloCreditStatus(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<ApolloCreditStatus> {
-  const { data: u } = await supabase
+/** userId must already be authenticated by the caller (page session or cron). */
+export async function getApolloCreditStatus(userId: string): Promise<ApolloCreditStatus> {
+  // Admin read: a user-scoped read that came back empty (session hiccup)
+  // silently fell back to the defaults (2,560 / reset day 1) and showed ≈0
+  // left while Apollo still had 2,214. An unreadable row is an error, not 0.
+  const admin = createAdminClient();
+  const { data: u, error: uErr } = await admin
     .from("users")
     .select(
       "apollo_credit_limit, apollo_cycle_reset_day, apollo_credits_synced_remaining, apollo_credits_synced_at",
     )
     .eq("id", userId)
-    .maybeSingle();
+    .single();
+  if (uErr) throw new Error(`apollo credit settings: ${uErr.message}`);
 
   const limit = (u as { apollo_credit_limit?: number } | null)
     ?.apollo_credit_limit ?? 2560;
@@ -89,9 +94,8 @@ export async function getApolloCreditStatus(
   // service-role-only under RLS, so read it with the admin client (a
   // user-scoped read returns nothing).
   let spent = 0;
-  try {
-    const admin = createAdminClient();
-    const { data: rows } = await admin
+  {
+    const { data: rows, error } = await admin
       .from("activity_log")
       .select("metadata, created_at")
       .eq("user_id", userId)
@@ -100,14 +104,13 @@ export async function getApolloCreditStatus(
       // as the manual sync is already reflected in that synced figure, so
       // counting it again would drift the estimate pessimistic.
       .gt("created_at", new Date(spendSinceMs).toISOString());
+    if (error) throw new Error(`apollo credit log: ${error.message}`);
     for (const r of rows ?? []) {
       const c = (r as { metadata?: { count?: unknown } | null }).metadata
         ?.count;
       const n = typeof c === "number" ? c : Number(c);
       if (Number.isFinite(n) && n > 0) spent += n;
     }
-  } catch {
-    // Non-fatal — show base estimate.
   }
 
   const remainingEst = Math.max(0, baseRemaining - spent);
@@ -130,4 +133,17 @@ export async function getApolloCreditStatus(
     unusedHint: remainingEst > limit * 0.25 && daysToReset <= 7,
     isEstimate: true,
   };
+}
+
+/** Daily history of the auto-source cron for the Cari Lead page. */
+export async function getAutoSourceHistory(userId: string, days = 14): Promise<AutoSourceDay[]> {
+  const { data, error } = await createAdminClient()
+    .from("activity_log")
+    .select("created_at, metadata")
+    .eq("user_id", userId)
+    .eq("activity_type", "apollo_credits_used")
+    .gte("created_at", new Date(Date.now() - (days + 1) * 864e5).toISOString())
+    .limit(5000);
+  if (error) throw new Error(`apollo history: ${error.message}`);
+  return foldAutoSourceDays((data ?? []) as CreditLogRow[], days);
 }
