@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { decryptToken, encryptToken, refreshAccessToken } from "@/lib/gmail";
 import { archiveMessages, ensureTidyLabels, type TidyLabelIds } from "@/lib/inbox-tidy";
 import { ownRowsFilter } from "@/lib/reply-detector";
+import { isOutOfOffice } from "@/lib/ooo";
 
 /**
  * One-off "Beresin Inbox" for the pile that built up before the pollers
@@ -25,6 +26,13 @@ export const TIDY_ACCOUNT_COLUMNS =
 
 // Never touch what the team starred or labelled, or our own outgoing mail.
 const GUARD = "-is:starred has:nouserlabels -from:me";
+// Automated senders are swept even when Gmail files them under Primary or
+// marks them important: Apollo exports, old sign-in alerts and expired codes
+// buried the mail that matters. After a day, so a fresh OTP stays visible.
+// Money, hiring, LinkedIn person messages, tender/procurement, expiry,
+// storage-full and action-needed subjects, and procurement portals, still
+// keep a message in the inbox.
+const AUTOMATED = `from:(noreply OR no-reply OR donotreply OR do-not-reply OR notifications OR notification OR notify OR alerts OR newsletter OR "support@apollo.io" OR "mail.apollo.io") -from:(procurement OR sourcing OR coupahost OR ariba OR vms OR eproc OR out-of-quota) older_than:1d -subject:{invoice tagihan pembayaran payment transfer pesanan order booking kwitansi faktur receipt struk "bukti bayar" refund "freelance crew" lamar melamar pelamar kandidat lowongan applicant application rekrutmen "sent you a message" "new message" "waiting for your response" "messages to" "mengirimi anda pesan" "pesan baru" "menunggu balasan" "action required" "tindakan diperlukan" expire expired expiration kedaluwarsa renew perpanjang suspend suspended diblokir failed gagal penuh tender pengadaan sourcing rfq rfp quotation "invitation to" undangan rekanan vendor "share request" "shared with you" membagikan "berhenti menerima" "tidak dapat lagi" "stop receiving" penyimpanan storage kuota quota dibatalkan cancelled canceled}`;
 export const BACKLOG_QUERIES = {
   bounce: `in:inbox from:(mailer-daemon OR postmaster OR mdaemon) ${GUARD}`,
   // Ads, social and app notifications. Gmail's "important" marker, money
@@ -33,7 +41,7 @@ export const BACKLOG_QUERIES = {
   // (subject-based: messages-noreply@ also sends the "you may know" spam) keep a
   // message in the inbox: better one that slips through than a lost invoice
   // or OTP. Updates wait a day first.
-  promo: `in:inbox -is:important ${GUARD} -subject:{"sent you a message" "new message" "waiting for your response" "messages to" "mengirimi anda pesan" "pesan baru" "menunggu balasan" down otp "verification code" "kode verifikasi" password "kata sandi" "security alert" keamanan "sign-in" login "tindakan diperlukan" "action required" failed gagal penuh expire expired kedaluwarsa suspend diblokir "berhenti menerima" "freelance crew" lamar melamar pelamar kandidat lowongan applicant application rekrutmen} ({category:promotions category:social} OR (category:updates older_than:1d -{invoice tagihan pembayaran payment transfer pesanan order booking kwitansi faktur receipt struk "bukti bayar" refund}))`,
+  promo: `in:inbox ${GUARD} ((-is:important -subject:{"sent you a message" "new message" "waiting for your response" "messages to" "mengirimi anda pesan" "pesan baru" "menunggu balasan" down otp "verification code" "kode verifikasi" password "kata sandi" "security alert" keamanan "sign-in" login "tindakan diperlukan" "action required" failed gagal penuh expire expired kedaluwarsa suspend diblokir "berhenti menerima" "freelance crew" lamar melamar pelamar kandidat lowongan applicant application rekrutmen} ({category:promotions category:social} OR (category:updates older_than:1d -{invoice tagihan pembayaran payment transfer pesanan order booking kwitansi faktur receipt struk "bukti bayar" refund}))) OR (${AUTOMATED}))`,
   ooo: `in:inbox subject:("automatic reply" OR "auto reply" OR autoreply OR "auto-reply" OR "out of office" OR "balasan otomatis" OR "sedang cuti" OR "tidak di kantor" OR "di luar kantor" OR "annual leave" OR "on leave") -subject:(invoice OR tagihan OR pembayaran OR pesanan OR order OR booking) ${GUARD}`,
 } as const;
 type BacklogKey = keyof typeof BACKLOG_QUERIES;
@@ -103,6 +111,79 @@ async function waitingReplies(admin: SupabaseClient, account: TidyAccount) {
     );
   }
   return [...byThread].map(([threadId, hot]) => ({ threadId, hot }));
+}
+
+const AUTO_SENDER_RX =
+  /(^|[.+_-])(no-?reply|donotreply|do-not-reply|notifications?|notify|alerts?|newsletter|mailer-daemon|postmaster)([.+_-]|@)/i;
+const OPPORTUNITY_RX =
+  /tender|pengadaan|\brfq\b|\brfp\b|request for quotation|invitation to (bid|quote)|permintaan penawaran|minta penawaran|pendaftaran vendor|vendor registration/i;
+
+/**
+ * Mail outside campaigns waits for an answer too (a client writing in, a
+ * thread the team started by hand, a tender invite) but only campaign
+ * replies got "Perlu Dibalas". No AI: a thread we took part in whose last
+ * message is from a person, or an inbound tender/RFQ. Threads labelled
+ * "Perlu Dibalas" whose last message is ours move to "Sudah Dibalas".
+ * Returns the newly labelled thread ids (for undo).
+ */
+export async function labelWaitingThreads(
+  gmail: gmail_v1.Gmail,
+  labels: TidyLabelIds,
+  days: number,
+): Promise<string[]> {
+  // "Sudah Dibalas" is not final: a new message from them makes it wait again.
+  const ours = new Set(Object.values(labels).filter((l) => l !== labels.answered));
+  const head = (m: gmail_v1.Schema$Message, name: string) =>
+    m.payload?.headers?.find((h) => h.name?.toLowerCase() === name)?.value ?? "";
+  const getThread = (id: string) =>
+    gmail.users.threads
+      .get({ userId: "me", id, format: "metadata", metadataHeaders: ["From", "Subject", "List-Unsubscribe", "Auto-Submitted", "X-Autoreply", "Precedence"] })
+      .then((r) => (r.data.messages ?? []).filter((m) => !m.labelIds?.includes("DRAFT")));
+  const inBatches = async (ids: string[], fn: (id: string) => Promise<void>) => {
+    for (let i = 0; i < ids.length; i += 5) await Promise.all(ids.slice(i, i + 5).map((id) => fn(id).catch(() => {})));
+  };
+
+  const { data: listed } = await gmail.users.threads.list({
+    userId: "me",
+    q: `in:inbox -from:me newer_than:${days}d -category:promotions -category:social`,
+    maxResults: 200,
+  });
+  const hot: string[] = [];
+  await inBatches((listed.threads ?? []).flatMap((t) => (t.id ? [t.id] : [])), async (id) => {
+    const msgs = await getThread(id);
+    const last = msgs.at(-1);
+    if (!last || last.labelIds?.includes("SENT")) return;
+    if (msgs.some((m) => m.labelIds?.some((l) => ours.has(l)))) return; // already sorted
+    const from = head(last, "from").replace(/.*</, "").replace(/>.*/, "").trim();
+    if (AUTO_SENDER_RX.test(from) || head(last, "list-unsubscribe")) return;
+    const auto = isOutOfOffice({
+      subject: head(last, "subject"),
+      autoSubmitted: head(last, "auto-submitted"),
+      xAutoreply: head(last, "x-autoreply"),
+      precedence: head(last, "precedence"),
+    });
+    if (auto) return;
+    const tookPart = msgs.some((m) => m.labelIds?.includes("SENT"));
+    if (!tookPart && !OPPORTUNITY_RX.test(head(msgs[0], "subject"))) return;
+    await gmail.users.threads.modify({
+      userId: "me",
+      id,
+      requestBody: { addLabelIds: [labels.hot], removeLabelIds: [labels.answered] },
+    });
+    hot.push(id);
+  });
+
+  const { data: waiting } = await gmail.users.threads.list({ userId: "me", labelIds: [labels.hot], maxResults: 200 });
+  await inBatches((waiting.threads ?? []).flatMap((t) => (t.id ? [t.id] : [])), async (id) => {
+    const last = (await getThread(id)).at(-1);
+    if (!last?.labelIds?.includes("SENT")) return;
+    await gmail.users.threads.modify({
+      userId: "me",
+      id,
+      requestBody: { addLabelIds: [labels.answered], removeLabelIds: [labels.hot] },
+    });
+  });
+  return hot;
 }
 
 export type BacklogCounts = { bounce: number; ooo: number; promo: number; waiting: number; capped: boolean };
@@ -197,6 +278,7 @@ export async function cleanBacklogRound(
         }),
       );
     }
+    hotThreads.push(...(await labelWaitingThreads(gmail, labels, 90)));
   }
 
   const archived = total();
@@ -309,6 +391,11 @@ export async function tidyInbox(
     });
     if (error) throw new Error(`log: ${error.message}`);
     total += ids.length;
+  }
+  // Daily full pass only; the bounce-only tick stays cheap.
+  if (keys.length === Object.keys(BACKLOG_QUERIES).length) {
+    labels ??= await ensureTidyLabels(gmail);
+    await labelWaitingThreads(gmail, labels, 3);
   }
   return total;
 }
