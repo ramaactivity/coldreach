@@ -33,10 +33,6 @@ const INBOUND_LOOKBACK_DAYS = 3;
 // charge — by roughly the same factor.
 const CONCURRENCY = 8;
 
-// IMAP fetches the whole INBOX window each run; the cron polls every 30 min,
-// so a few days of overlap is plenty.
-const IMAP_LOOKBACK_DAYS = 3;
-
 type EmailAccountRow = {
   id: string;
   user_id: string;
@@ -260,7 +256,7 @@ export async function pollRepliesForAccount(
       .or(`sent_at.gte.${cutoff},ooo_until.gte.${wibDate(Date.now())}`)
       .order("sent_at", { ascending: false })
       .limit(MAX_RECIPIENTS_PER_ACCOUNT_PER_RUN);
-    await pollRepliesImap(admin, account, account.smtp_config, (candidates ?? []) as RecipientRow[], result);
+    await pollRepliesImap(admin, account, account.smtp_config, (candidates ?? []) as RecipientRow[], result, lookbackDays);
     return result;
   }
 
@@ -584,10 +580,13 @@ async function pollRepliesImap(
   cfg: SmtpConfig,
   candidates: RecipientRow[],
   result: ReplyPollResult,
+  lookbackDays: number,
 ): Promise<void> {
   let inbox;
   try {
-    inbox = await fetchRecentInbox(account.email, cfg, IMAP_LOOKBACK_DAYS);
+    // Same window as Gmail: a few days of overlap for the 30-min cron, more
+    // for a ?days= backfill (newest 400 messages at most).
+    inbox = await fetchRecentInbox(account.email, cfg, lookbackDays, 400);
   } catch (err) {
     result.errors.push(`IMAP: ${err instanceof Error ? err.message : "unknown"}`);
     return;

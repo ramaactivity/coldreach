@@ -35,7 +35,8 @@ export async function GET(request: NextRequest) {
   }
 
   const admin = createAdminClient();
-  // One-off backfill: ?days=365 re-reads a year of inbound mail (Gmail only).
+  // One-off backfill: ?days=365 re-reads a year of inbound mail (IMAP: the
+  // newest 400 inbox messages of that window).
   const daysParam = Number(request.nextUrl.searchParams.get("days"));
   const days = Number.isInteger(daysParam) && daysParam > 0 ? Math.min(daysParam, 400) : undefined;
 
@@ -71,5 +72,8 @@ export async function GET(request: NextRequest) {
     accounts_checked: results.length,
     total_replies: results.reduce((sum, r) => sum + r.replies_found, 0),
     answered_by_team: results.reduce((sum, r) => sum + r.answered, 0),
+    // Per-account failures (IMAP login, Gmail quota, classifier) used to be
+    // dropped here, which hid weeks of missed Hostinger replies.
+    errors: results.flatMap((r) => r.errors.map((e) => `${r.account_email}: ${e}`)),
   });
 }
